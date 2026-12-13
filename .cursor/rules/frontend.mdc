@@ -1,0 +1,14 @@
+---
+description: Next.js frontend conventions for TMS
+globs: apps/web/**/*
+alwaysApply: false
+---
+
+# Frontend conventions
+
+- TypeScript strict mode. Generate API types from the OpenAPI spec; do not hand-roll response shapes.
+- Build UI from shadcn/ui with a single theme file for brand tokens.
+- TanStack Query for server state; Recharts for standard charts.
+- Never rely on UI alone for access control; hide nav by role but assume the API enforces permissions.
+- Every screen needs: loading skeletons, empty states with a next action, error states, permission denied, insufficient data.
+- Navigation: left sidebar (Dashboard, Goals, Tasks, Schedule, Evidence, Appraisals, Reports, Ask, Admin). Top bar: period selector, notifications, profile.

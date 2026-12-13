@@ -1,0 +1,160 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* TMS design system — flat dense dashboard (teal + action orange) */
+  --background: 166 76% 97%;
+  --foreground: 175 61% 19%;
+  --card: 0 0% 100%;
+  --card-foreground: 175 61% 19%;
+  --muted: 200 23% 93%;
+  --muted-foreground: 215 16% 37%;
+  --border: 168 28% 84%;
+  --primary: 173 80% 32%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 172 66% 92%;
+  --secondary-foreground: 175 61% 19%;
+  --accent: 21 90% 48%;
+  --accent-foreground: 0 0% 100%;
+  --ring: 173 80% 32%;
+  --destructive: 0 72% 50%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 160 84% 30%;
+  --warning: 38 92% 45%;
+  --sidebar: 175 45% 16%;
+  --sidebar-foreground: 166 40% 92%;
+  --sidebar-muted: 175 30% 28%;
+  --sidebar-accent: 173 70% 42%;
+  --radius: 0.5rem;
+  --space-xs: 0.125rem;
+  --space-sm: 0.25rem;
+  --space-md: 0.5rem;
+  --space-lg: 0.75rem;
+  --space-xl: 1rem;
+  --space-2xl: 1.5rem;
+  --space-3xl: 2rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer components {
+  .surface-card {
+    @apply rounded-lg border border-border bg-card text-card-foreground;
+  }
+
+  .page-title {
+    @apply text-2xl font-bold tracking-tight text-foreground;
+  }
+
+  .page-subtitle {
+    @apply mt-1 text-sm text-muted-foreground;
+  }
+
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+  }
+
+  .data-table {
+    @apply w-full text-left text-sm;
+  }
+
+  .data-table thead {
+    @apply border-b border-border bg-muted/60 text-[11px] uppercase tracking-wide text-muted-foreground;
+  }
+
+  .data-table th {
+    @apply px-3 py-2 font-semibold;
+  }
+
+  .data-table td {
+    @apply border-b border-border/70 px-3 py-2.5 align-middle;
+  }
+
+  .data-table tbody tr {
+    @apply transition-colors duration-150;
+  }
+
+  .data-table tbody tr:hover {
+    @apply bg-muted/40;
+  }
+
+  .field-label {
+    @apply mb-1 block text-xs font-medium text-muted-foreground;
+  }
+
+  .field-input {
+    @apply h-9 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground transition-colors duration-150 placeholder:text-muted-foreground/70 focus-visible:border-primary;
+  }
+
+  .stagger-in > * {
+    animation: fade-up 320ms ease both;
+  }
+
+  .stagger-in > *:nth-child(1) {
+    animation-delay: 0ms;
+  }
+  .stagger-in > *:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .stagger-in > *:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .stagger-in > *:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .stagger-in > *:nth-child(5) {
+    animation-delay: 160ms;
+  }
+  .stagger-in > *:nth-child(6) {
+    animation-delay: 200ms;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-in > * {
+    animation: none;
+  }
+}

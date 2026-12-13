@@ -1,0 +1,14 @@
+---
+description: Laravel API conventions for TMS
+globs: apps/api/**/*
+alwaysApply: false
+---
+
+# API conventions
+
+- REST JSON under `/api/v1`. Auth via Sanctum SPA cookies and Entra ID (Socialite).
+- Every endpoint: Form Request validation, API Resource transformer, Policy check, feature test.
+- Document endpoints in OpenAPI; keep `/docs` and OpenAPI in sync when adding routes.
+- Use `spatie/laravel-permission` for roles; department scoping on every query that returns org data.
+- KPI, late-task, readiness, RAG, phase-today and scorecard logic live in dedicated service classes with unit tests — never duplicate formulas in controllers or chatbot tools.
+- Append-only `audit_logs` for logins, permission denials, appraisal views/edits, evidence downloads, KPI config changes, and individual chatbot queries.

@@ -1,0 +1,212 @@
+[
+  {
+    "id": 1,
+    "role": "hod",
+    "question": "Give me a department summary for my department",
+    "expected_tools": ["get_department_summary"]
+  },
+  {
+    "id": 2,
+    "role": "hod",
+    "question": "What tasks are overdue in my department?",
+    "expected_tools": ["list_overdue_tasks"]
+  },
+  {
+    "id": 3,
+    "role": "hod",
+    "question": "Which programmes are at risk right now?",
+    "expected_tools": ["list_programmes_at_risk"]
+  },
+  {
+    "id": 4,
+    "role": "hod",
+    "question": "Show the top five performers in my department",
+    "expected_tools": ["rank_staff"]
+  },
+  {
+    "id": 5,
+    "role": "hod",
+    "question": "Show the bottom five performers in department 2",
+    "expected_tools": ["rank_staff"]
+  },
+  {
+    "id": 6,
+    "role": "executive",
+    "question": "Rank departments by KPI score",
+    "expected_tools": ["rank_departments"]
+  },
+  {
+    "id": 7,
+    "role": "executive",
+    "question": "What are the top departments this period?",
+    "expected_tools": ["rank_departments"]
+  },
+  {
+    "id": 8,
+    "role": "hr",
+    "question": "Get staff KPI for user 12",
+    "expected_tools": ["get_staff_kpi"]
+  },
+  {
+    "id": 9,
+    "role": "hr",
+    "question": "Show scorecard for user 12",
+    "expected_tools": ["get_scorecard"]
+  },
+  {
+    "id": 10,
+    "role": "hod",
+    "question": "Get programme readiness for programme 5",
+    "expected_tools": ["get_programme_readiness"]
+  },
+  {
+    "id": 11,
+    "role": "hod",
+    "question": "What is the goal progress for goal 8?",
+    "expected_tools": ["get_goal_progress"]
+  },
+  {
+    "id": 12,
+    "role": "hod",
+    "question": "What are the main KPI drivers for my department?",
+    "expected_tools": ["get_kpi_drivers", "get_department_summary"]
+  },
+  {
+    "id": 13,
+    "role": "executive",
+    "question": "Compare periods for department 3 on kpi_score",
+    "expected_tools": ["compare_periods"]
+  },
+  {
+    "id": 14,
+    "role": "hod",
+    "question": "List overdue tasks for user 9",
+    "expected_tools": ["list_overdue_tasks"]
+  },
+  {
+    "id": 15,
+    "role": "hod",
+    "question": "Department summary please",
+    "expected_tools": ["get_department_summary"]
+  },
+  {
+    "id": 16,
+    "role": "executive",
+    "question": "Bottom departments by KPI",
+    "expected_tools": ["rank_departments"]
+  },
+  {
+    "id": 17,
+    "role": "hr",
+    "question": "User 4 performance KPI",
+    "expected_tools": ["get_staff_kpi"]
+  },
+  {
+    "id": 18,
+    "role": "hod",
+    "question": "Our department readiness programmes at risk",
+    "expected_tools": ["list_programmes_at_risk"]
+  },
+  {
+    "id": 19,
+    "role": "hod",
+    "question": "Rank staff in department 1 by kpi_score",
+    "expected_tools": ["rank_staff"]
+  },
+  {
+    "id": 20,
+    "role": "executive",
+    "question": "Organization KPI drivers",
+    "expected_tools": ["get_kpi_drivers", "rank_departments"]
+  },
+  {
+    "id": 21,
+    "role": "hod",
+    "question": "What is our policy for due date extensions?",
+    "expected_tools": ["search_knowledge"]
+  },
+  {
+    "id": 22,
+    "role": "hr",
+    "question": "Summarise the weekly activity report",
+    "expected_tools": ["search_knowledge"]
+  },
+  {
+    "id": 23,
+    "role": "hod",
+    "question": "Appraisal status for my team performance review",
+    "expected_tools": ["search_knowledge"]
+  },
+  {
+    "id": 24,
+    "role": "hod",
+    "question": "How do we process extension requests?",
+    "expected_tools": ["search_knowledge"]
+  },
+  {
+    "id": 25,
+    "role": "executive",
+    "question": "Top five departments",
+    "expected_tools": ["rank_departments"]
+  },
+  {
+    "id": 26,
+    "role": "hod",
+    "question": "Overdue work in my department",
+    "expected_tools": ["list_overdue_tasks"]
+  },
+  {
+    "id": 27,
+    "role": "hod",
+    "question": "Programme id 3 readiness",
+    "expected_tools": ["get_programme_readiness"]
+  },
+  {
+    "id": 28,
+    "role": "hr",
+    "question": "Scorecard for user id 15",
+    "expected_tools": ["get_scorecard"]
+  },
+  {
+    "id": 29,
+    "role": "hod",
+    "question": "Goal progress goal_id 22",
+    "expected_tools": ["get_goal_progress"]
+  },
+  {
+    "id": 30,
+    "role": "executive",
+    "question": "Rank departments metric kpi_score order desc",
+    "expected_tools": ["rank_departments"]
+  },
+  {
+    "id": 31,
+    "role": "hod",
+    "question": "Bottom performers in my department",
+    "expected_tools": ["rank_staff"]
+  },
+  {
+    "id": 32,
+    "role": "hr",
+    "question": "Staff KPI user_id 7",
+    "expected_tools": ["get_staff_kpi"]
+  },
+  {
+    "id": 33,
+    "role": "hod",
+    "question": "Knowledge base policy on baseline due dates",
+    "expected_tools": ["search_knowledge"]
+  },
+  {
+    "id": 34,
+    "role": "executive",
+    "question": "Compare department performance across periods",
+    "expected_tools": ["compare_periods", "rank_departments"]
+  },
+  {
+    "id": 35,
+    "role": "hod",
+    "question": "My department summary and overdue tasks",
+    "expected_tools": ["get_department_summary", "list_overdue_tasks"]
+  }
+]

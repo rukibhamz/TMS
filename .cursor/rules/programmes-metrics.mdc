@@ -1,0 +1,13 @@
+---
+description: Programmes, scorecards, dashboards and metrics layer rules
+globs: apps/api/**/*.{php},apps/web/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Programmes, scorecards and metrics
+
+- Template due dates are always start date + offset. Recalculating after a date change never touches Done items or items with an approved extension.
+- Readiness, RAG, phase-today and scorecard calculations live in one service with unit tests; thresholds come from configuration (`readiness_targets`, `kpi_configs`, `scorecard_measures`).
+- Dashboard widgets, charts and chatbot tools call the same metric functions; never duplicate a formula.
+- Imports are idempotent and always produce a preview and a problem report before committing.
+- Department-specific lists (statuses, areas, roles, ratings) come from `lookup_lists`, never hard-coded enums.

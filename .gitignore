@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+vendor/
+
+# Env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build / cache
+apps/web/.next/
+apps/web/out/
+apps/api/bootstrap/cache/*.php
+apps/api/storage/*.key
+apps/api/storage/logs/*
+apps/api/storage/framework/cache/*
+apps/api/storage/framework/sessions/*
+apps/api/storage/framework/views/*
+!apps/api/storage/logs/.gitignore
+!apps/api/storage/framework/cache/.gitignore
+!apps/api/storage/framework/sessions/.gitignore
+!apps/api/storage/framework/views/.gitignore
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Test / coverage
+coverage/
+apps/api/.phpunit.result.cache
+apps/web/coverage/
+
+# Misc
+*.log
+npm-debug.log*

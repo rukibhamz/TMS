@@ -1,0 +1,16 @@
+---
+description: Core TMS platform rules — permissions, schema, security, commits
+alwaysApply: true
+---
+
+# TMS core rules
+
+- Permissions are enforced in Laravel policies and query scopes; never trust the frontend.
+- No raw SQL built from user or model input. The chatbot may only call the defined tools.
+- Every schema change is a migration. Every endpoint has a request validation class, a resource transformer and a feature test.
+- Baseline due dates are immutable; the due date changes only through approved extension requests.
+- Store scores and percentages as decimals, never floats.
+- Do not log secrets, tokens, appraisal comments or document contents.
+- Make small commits per feature. Record decisions not covered in the PRD in `/docs/decisions.md`.
+- Work phase by phase per `/docs/00-overview.md`. Do not build later-phase features unless asked.
+- Stack: Next.js App Router + TypeScript strict + Tailwind + shadcn/ui in `/apps/web`; Laravel 11 JSON API in `/apps/api`; MySQL 8; Redis.

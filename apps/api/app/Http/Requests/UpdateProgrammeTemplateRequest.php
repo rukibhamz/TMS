@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Http\Requests\Concerns\ValidatesTemplateNested;
+use App\Models\ProgrammeTemplate;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateProgrammeTemplateRequest extends FormRequest
+{
+    use ValidatesTemplateNested;
+
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return array_merge([
+            'name' => ['sometimes', 'string', 'max:255'],
+            'type' => ['sometimes', 'string', Rule::in([
+                ProgrammeTemplate::TYPE_EVENT,
+                ProgrammeTemplate::TYPE_CAMPAIGN,
+                ProgrammeTemplate::TYPE_PROJECT,
+                ProgrammeTemplate::TYPE_CYCLE,
+            ])],
+        ], $this->phaseNestedRules(), $this->itemNestedRules());
+    }
+}

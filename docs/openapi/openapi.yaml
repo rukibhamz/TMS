@@ -1,0 +1,1893 @@
+openapi: 3.0.3
+info:
+  title: TMS Performance & Workflow API
+  version: 0.8.0
+  description: Phases 1–8 — finance requests (HOD then Finance when amount ≥ threshold) with evidence attachments.
+servers:
+  - url: http://localhost:8000
+    description: Local API
+paths:
+  /auth/microsoft:
+    get:
+      summary: Redirect to Microsoft Entra ID
+      tags: [Auth]
+      responses:
+        "302":
+          description: Redirect to Entra authorize URL
+  /auth/microsoft/callback:
+    get:
+      summary: Entra OIDC callback
+      tags: [Auth]
+      responses:
+        "302":
+          description: Session created; redirect to FRONTEND_URL
+  /auth/logout:
+    post:
+      summary: Destroy session
+      tags: [Auth]
+      responses:
+        "204":
+          description: Logged out
+  /api/v1/me:
+    get:
+      summary: Current authenticated user
+      tags: [Auth]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: User profile with roles and department
+        "401":
+          description: Unauthenticated
+  /api/v1/users:
+    get:
+      summary: List users
+      tags: [Users]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated users
+        "403":
+          description: Forbidden
+  /api/v1/users/{id}:
+    get:
+      summary: Show user
+      tags: [Users]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+    patch:
+      summary: Update user assignment fields
+      tags: [Users]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated user
+  /api/v1/departments:
+    get:
+      summary: List departments
+      tags: [Departments]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Department collection
+    post:
+      summary: Create department
+      tags: [Departments]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/departments/{id}:
+    get:
+      summary: Show department
+      tags: [Departments]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Department
+    patch:
+      summary: Update department
+      tags: [Departments]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+    delete:
+      summary: Soft-delete department
+      tags: [Departments]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/periods:
+    get:
+      summary: List periods
+      tags: [Periods]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Period collection
+    post:
+      summary: Create period
+      tags: [Periods]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/periods/{id}:
+    get:
+      summary: Show period
+      tags: [Periods]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Period
+    patch:
+      summary: Update period
+      tags: [Periods]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+    delete:
+      summary: Soft-delete period
+      tags: [Periods]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/audit-logs:
+    get:
+      summary: List audit logs (admin)
+      tags: [Audit]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated audit events
+        "403":
+          description: Forbidden
+  /api/v1/routine-templates:
+    get:
+      summary: List routine templates
+      tags: [Routines]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Template collection
+    post:
+      summary: Create routine template
+      tags: [Routines]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/routine-checks:
+    get:
+      summary: List checks for a date (lazy-creates today's occurrences)
+      tags: [Routines]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: date
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: scope
+          schema:
+            type: string
+            enum: [department]
+      responses:
+        "200":
+          description: Check collection
+  /api/v1/routine-checks/history:
+    get:
+      summary: History for a template
+      tags: [Routines]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: template_id
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Historical checks
+  /api/v1/routine-checks/{id}/complete:
+    post:
+      summary: Mark check done for that occurrence only
+      tags: [Routines]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated check
+  /api/v1/routine-checks/{id}/skip:
+    post:
+      summary: Skip check for that occurrence
+      tags: [Routines]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated check
+  /api/v1/goals:
+    get:
+      summary: List goals
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: period_id
+          schema:
+            type: integer
+        - in: query
+          name: level
+          schema:
+            type: string
+        - in: query
+          name: department_id
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated goals
+    post:
+      summary: Create goal
+      tags: [Goals]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+        "422":
+          description: Validation error (e.g. closed period)
+  /api/v1/goals/{id}:
+    get:
+      summary: Show goal
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Goal
+        "403":
+          description: Forbidden
+    patch:
+      summary: Update goal
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+        "403":
+          description: Forbidden (e.g. closed period)
+    delete:
+      summary: Soft-delete goal
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/goals/{id}/progress:
+    get:
+      summary: Goal progress (rollup or override)
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Goal with progress field
+  /api/v1/goals/{id}/progress-override:
+    patch:
+      summary: Set manual progress override
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated goal
+        "422":
+          description: Reason required
+    delete:
+      summary: Clear progress override
+      tags: [Goals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated goal
+  /api/v1/tasks:
+    get:
+      summary: List tasks
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: goal_id
+          schema:
+            type: integer
+        - in: query
+          name: assignee_id
+          schema:
+            type: integer
+        - in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated tasks
+    post:
+      summary: Create task (sets baseline_due_date = due_date)
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+        "422":
+          description: Validation error
+  /api/v1/tasks/{id}:
+    get:
+      summary: Show task
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Task
+        "403":
+          description: Forbidden
+    patch:
+      summary: Update task (due_date prohibited)
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+        "403":
+          description: Forbidden (e.g. closed period)
+    delete:
+      summary: Soft-delete task
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/tasks/{id}/complete:
+    post:
+      summary: Complete task and return lateness
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Completed task with lateness
+  /api/v1/tasks/{id}/events:
+    get:
+      summary: Task audit events
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated events
+  /api/v1/tasks/{id}/extensions:
+    post:
+      summary: Request due-date extension
+      tags: [Extensions]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Extension request created
+  /api/v1/approvals:
+    get:
+      summary: Pending extension approvals for HOD
+      tags: [Extensions]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Pending items
+  /api/v1/approvals/{id}/act:
+    post:
+      summary: Approve or reject extension
+      tags: [Extensions]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated extension request
+        "403":
+          description: Forbidden
+  /api/v1/schedule-items:
+    get:
+      summary: List schedule items
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated schedule items
+    post:
+      summary: Create schedule item
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/schedule-items/generate-week:
+    post:
+      summary: Generate week from schedule templates (idempotent)
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Schedule items for the week
+  /api/v1/schedule-items/{id}:
+    get:
+      summary: Show schedule item
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Schedule item
+    patch:
+      summary: Update schedule item
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+    delete:
+      summary: Delete schedule item
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/schedule-templates:
+    get:
+      summary: List schedule templates
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Template collection
+    post:
+      summary: Create schedule template (admin/HOD)
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/schedule-templates/{id}:
+    get:
+      summary: Show schedule template
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Template
+    patch:
+      summary: Update schedule template
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+    delete:
+      summary: Delete schedule template
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/output-targets:
+    get:
+      summary: List output targets
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Target collection
+    post:
+      summary: Create output target (admin/HOD)
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/output-targets/{id}:
+    get:
+      summary: Show output target
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Target
+    patch:
+      summary: Update output target
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+    delete:
+      summary: Delete output target
+      tags: [Schedules]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/notifications:
+    get:
+      summary: List in-app notifications for current user
+      tags: [Notifications]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: unread_only
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Paginated notifications
+  /api/v1/notifications/{id}/read:
+    patch:
+      summary: Mark notification read
+      tags: [Notifications]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated notification
+  /api/v1/notifications/read-all:
+    post:
+      summary: Mark all notifications read
+      tags: [Notifications]
+      security:
+        - sanctum: []
+      responses:
+        "204":
+          description: All marked read
+  /api/v1/reports/activity:
+    get:
+      summary: Generate activity report (daily/weekly/monthly)
+      tags: [Reports]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: range
+          required: true
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+        - in: query
+          name: date
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: save
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Live report payload (optionally saved)
+  /api/v1/reports/activity.csv:
+    get:
+      summary: Export activity report as CSV
+      tags: [Reports]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: CSV download
+  /api/v1/reports/activity/saved:
+    get:
+      summary: List saved activity report snapshots
+      tags: [Reports]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated saved reports
+  /api/v1/lookup-lists:
+    get:
+      summary: List department lookup lists
+      tags: [Lookups]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Lookup lists
+    put:
+      summary: Create or update a lookup list by department and list_key
+      tags: [Lookups]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Lookup list saved
+  /api/v1/programme-templates:
+    get:
+      summary: List programme templates
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated templates
+    post:
+      summary: Create programme template (optional nested phases and items)
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Template created
+  /api/v1/programme-templates/{id}:
+    get:
+      summary: Show programme template
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Template with phases and items
+    patch:
+      summary: Update programme template (optional nested phases and items)
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Template updated
+    delete:
+      summary: Soft-delete programme template
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/programmes:
+    get:
+      summary: List programmes
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated programmes
+    post:
+      summary: Create programme
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Programme created
+  /api/v1/programmes/{id}:
+    get:
+      summary: Show programme
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Programme
+    patch:
+      summary: Update programme (date change may generate or recalculate tasks)
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Programme updated
+    delete:
+      summary: Soft-delete programme
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/programmes/{id}/generate-tasks:
+    post:
+      summary: Generate checklist tasks from the programme template
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tasks generated (idempotent by ref)
+  /api/v1/programmes/{id}/readiness:
+    get:
+      summary: Readiness percentage, RAG, overdue and to-verify counts
+      tags: [Programmes]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Readiness snapshot
+  /api/v1/risks:
+    get:
+      summary: List risks
+      tags: [Registers]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated risks
+    post:
+      summary: Create risk
+      tags: [Registers]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Risk created
+  /api/v1/risks/{id}:
+    get:
+      summary: Show risk
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Risk (includes incomplete flag)
+    patch:
+      summary: Update risk
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Risk updated
+    delete:
+      summary: Soft-delete risk
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/commitments:
+    get:
+      summary: List commitments
+      tags: [Registers]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated commitments
+    post:
+      summary: Create commitment
+      tags: [Registers]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Commitment created
+  /api/v1/commitments/{id}:
+    get:
+      summary: Show commitment
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Commitment
+    patch:
+      summary: Update commitment
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Commitment updated
+    delete:
+      summary: Soft-delete commitment
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/reviews:
+    get:
+      summary: List follow-through reviews
+      tags: [Registers]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated reviews
+    post:
+      summary: Create review
+      tags: [Registers]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Review created
+  /api/v1/reviews/{id}:
+    get:
+      summary: Show review
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Review
+    patch:
+      summary: Update review
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Review updated
+    delete:
+      summary: Soft-delete review
+      tags: [Registers]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/imports:
+    post:
+      summary: Upload CSV or XLSX import file
+      tags: [Import]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Import job created
+  /api/v1/imports/{id}/preview:
+    post:
+      summary: Map columns and preview rows with problems
+      tags: [Import]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Preview rows and problems
+  /api/v1/imports/{id}/commit:
+    post:
+      summary: Commit import (idempotent by programme ref)
+      tags: [Import]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Commit summary
+  /api/v1/evidence:
+    get:
+      summary: List evidence
+      tags: [Evidence]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated evidence
+    post:
+      summary: Upload evidence (multipart)
+      description: attachable_type one of task, schedule_item, goal, finance_request
+      tags: [Evidence]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Evidence created
+  /api/v1/evidence/{id}:
+    get:
+      summary: Show evidence
+      tags: [Evidence]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Evidence metadata
+  /api/v1/evidence/{id}/download-url:
+    get:
+      summary: Short-lived download URL
+      tags: [Evidence]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Download URL payload
+  /api/v1/evidence/{id}/verify:
+    post:
+      summary: HOD verifies evidence
+      tags: [Evidence]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Verified
+  /api/v1/evidence/{id}/return:
+    post:
+      summary: HOD returns evidence with reason
+      tags: [Evidence]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Returned
+  /api/v1/scorecard-definitions:
+    get:
+      summary: List scorecard definitions
+      tags: [Scorecards]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Definitions
+    post:
+      summary: Create scorecard definition
+      tags: [Scorecards]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/scorecard-entries:
+    get:
+      summary: List scorecard entries
+      tags: [Scorecards]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Entries
+    post:
+      summary: Create weekly scorecard entry
+      tags: [Scorecards]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/appraisal-cycles:
+    get:
+      summary: List appraisal cycles
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Cycles
+    post:
+      summary: Create appraisal cycle
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/appraisals:
+    get:
+      summary: List appraisals
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Appraisals
+  /api/v1/appraisals/{id}/submit:
+    post:
+      summary: HOD submits appraisal
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Submitted
+  /api/v1/appraisals/{id}/acknowledge:
+    post:
+      summary: Staff acknowledges appraisal
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Acknowledged
+  /api/v1/appraisals/{id}/dispute:
+    post:
+      summary: Staff disputes appraisal
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Disputed
+  /api/v1/appraisals/{id}/finalize:
+    post:
+      summary: HR finalizes appraisal
+      tags: [Appraisals]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Finalized
+  /api/v1/kpi/users/{id}:
+    get:
+      summary: User KPI snapshot / breakdown
+      tags: [KPI]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: KPI snapshot
+  /api/v1/kpi/departments/{id}:
+    get:
+      summary: Department KPI snapshot
+      tags: [KPI]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: KPI snapshot
+  /api/v1/kpi/organization:
+    get:
+      summary: Organization KPI snapshot
+      tags: [KPI]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: KPI snapshot
+  /api/v1/kpi/snapshots/run:
+    post:
+      summary: Compute KPI snapshots for a period
+      tags: [KPI]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Run summary
+  /api/v1/dashboards:
+    get:
+      summary: List dashboards
+      tags: [Dashboards]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated dashboards
+    post:
+      summary: Create dashboard
+      tags: [Dashboards]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/dashboards/{id}:
+    get:
+      summary: Show dashboard
+      tags: [Dashboards]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Dashboard with widgets
+  /api/v1/dashboards/{id}/data:
+    get:
+      summary: Resolve all widget metrics (as-of + payloads)
+      tags: [Dashboards]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Live dashboard data
+  /api/v1/charts/query:
+    post:
+      summary: Query a metric as chart-ready series/table
+      tags: [Charts]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Chart payload
+  /api/v1/charts/export.csv:
+    post:
+      summary: Export chart/metric data as CSV
+      tags: [Charts]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: CSV download
+  /api/v1/charts:
+    get:
+      summary: List saved charts
+      tags: [Charts]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Saved charts
+    post:
+      summary: Save a chart definition
+      tags: [Charts]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created
+  /api/v1/chat:
+    post:
+      summary: Ask the performance chatbot (tool-calling; no SQL)
+      tags: [Chat]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Assistant answer with optional tool calls and dashboard links
+        "403":
+          description: Role not allowed (staff)
+  /api/v1/chat/conversations:
+    get:
+      summary: List chat conversations for the current user
+      tags: [Chat]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Conversations
+  /api/v1/chat/conversations/{id}:
+    get:
+      summary: Show a conversation with messages
+      tags: [Chat]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conversation detail
+  /api/v1/integrations/microsoft:
+    get:
+      summary: Microsoft SSO settings (secrets masked)
+      tags: [Integrations]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: SSO settings
+        "403":
+          description: Admin only
+    put:
+      summary: Update Microsoft SSO settings
+      tags: [Integrations]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Updated SSO settings
+  /api/v1/integrations/llm:
+    get:
+      summary: LLM provider settings (secrets masked)
+      tags: [Integrations]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: LLM settings
+    put:
+      summary: Update LLM provider settings
+      tags: [Integrations]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Updated LLM settings
+  /api/v1/integrations/rag:
+    get:
+      summary: RAG behaviour settings
+      tags: [Integrations]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: RAG settings
+    put:
+      summary: Update RAG behaviour settings
+      tags: [Integrations]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Updated RAG settings
+  /api/v1/knowledge-documents:
+    get:
+      summary: List curated knowledge documents
+      tags: [Knowledge]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated documents
+    post:
+      summary: Create and index a knowledge document
+      tags: [Knowledge]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Indexed document
+  /api/v1/task-buckets:
+    get:
+      summary: List task buckets
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      responses:
+        "200":
+          description: Paginated buckets
+    post:
+      summary: Create a department task bucket
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      responses:
+        "201":
+          description: Created bucket
+  /api/v1/task-buckets/{id}:
+    patch:
+      summary: Update a task bucket
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated bucket
+    delete:
+      summary: Delete a task bucket
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /api/v1/tasks:
+    get:
+      summary: List tasks (supports unassigned=1 assignment queue)
+      tags: [Tasks]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: unassigned
+          schema:
+            type: boolean
+        - in: query
+          name: bucket_id
+          schema:
+            type: integer
+        - in: query
+          name: per_page
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated tasks
+  /api/v1/finance-requests:
+    get:
+      summary: List finance requests (scoped by role)
+      tags: [Finance]
+      security:
+        - sanctum: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [draft, pending, approved, rejected]
+      responses:
+        "200":
+          description: Paginated finance requests
+    post:
+      summary: Create draft finance request; optional submit
+      tags: [Finance]
+      security:
+        - sanctum: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, amount]
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                amount:
+                  type: string
+                  description: Decimal string (e.g. "1500.00")
+                currency:
+                  type: string
+                  minLength: 3
+                  maxLength: 3
+                  default: NGN
+                category:
+                  type: string
+                  nullable: true
+                department_id:
+                  type: integer
+                submit:
+                  type: boolean
+                  description: Submit immediately after create
+      responses:
+        "201":
+          description: Created finance request
+  /api/v1/finance-requests/{id}:
+    get:
+      summary: Show a finance request
+      tags: [Finance]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Finance request with workflow steps
+        "403":
+          description: Forbidden
+    patch:
+      summary: Update a draft finance request
+      tags: [Finance]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                amount:
+                  type: string
+                currency:
+                  type: string
+                category:
+                  type: string
+                  nullable: true
+      responses:
+        "200":
+          description: Updated draft
+        "403":
+          description: Forbidden
+  /api/v1/finance-requests/{id}/submit:
+    post:
+      summary: Submit draft for HOD (then Finance if amount ≥ 1000.00)
+      tags: [Finance]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Submitted; status pending
+        "403":
+          description: Forbidden
+  /api/v1/finance-requests/{id}/act:
+    post:
+      summary: Approve or reject current workflow step
+      tags: [Finance]
+      security:
+        - sanctum: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [approve, reject]
+                comment:
+                  type: string
+                  nullable: true
+      responses:
+        "200":
+          description: Updated finance request
+        "403":
+          description: Forbidden
+components:
+  securitySchemes:
+    sanctum:
+      type: apiKey
+      in: cookie
+      name: tms_session
