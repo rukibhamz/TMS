@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Task;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
 
-/** @mixin \App\Models\Task */
+/** @mixin Task */
 class TaskResource extends JsonResource
 {
     /**
@@ -25,6 +26,9 @@ class TaskResource extends JsonResource
             'owner_role' => $this->owner_role,
             'bucket_id' => $this->bucket_id,
             'assignee_id' => $this->assignee_id,
+            'assignee_name' => $this->whenLoaded('assignee', fn () => $this->assignee->name),
+            'can_update' => $this->when($this->resource->relationLoaded('goal'), fn () => $request->user()->can('update', $this->resource)),
+            'can_extend' => $this->when($this->resource->relationLoaded('goal'), fn () => $request->user()->can('requestExtension', $this->resource)),
             'created_by' => $this->created_by,
             'title' => $this->title,
             'description' => $this->description,

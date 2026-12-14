@@ -7,8 +7,10 @@ use App\Http\Requests\StorePeriodRequest;
 use App\Http\Requests\UpdatePeriodRequest;
 use App\Http\Resources\PeriodResource;
 use App\Models\Period;
-use Illuminate\Http\Response;
+use App\Services\Kpi\KpiService;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class PeriodController extends Controller
 {
@@ -43,8 +45,16 @@ class PeriodController extends Controller
     {
         $this->authorize('update', $period);
 
-        $period->fill($request->validated());
-        $period->save();
+        $period = DB::transaction(function () use ($period, $request): Period {
+            $current = Period::query()->lockForUpdate()->findOrFail($period->id);
+            $current->fill($request->validated());
+            $current->save();
+            if ($current->wasChanged('status') && $current->isClosed()) {
+                app(KpiService::class)->runPeriodSnapshots($current);
+            }
+
+            return $current;
+        });
 
         return new PeriodResource($period);
     }

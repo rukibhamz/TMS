@@ -33,6 +33,8 @@ Thumbs.db
 coverage/
 apps/api/.phpunit.result.cache
 apps/web/coverage/
+apps/web/test-results/
+apps/web/playwright-report/
 
 # Misc
 *.log

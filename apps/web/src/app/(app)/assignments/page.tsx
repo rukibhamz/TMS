@@ -7,8 +7,8 @@ import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
-import type { Paginated, User } from "@/types/api";
+import { allPages, apiFetch, ensureCsrfCookie } from "@/lib/api";
+import type { User } from "@/types/api";
 import type { Task, TaskBucket } from "@/types/work";
 
 type Drafts = Record<number, { assigneeId: string; bucketId: string }>;
@@ -24,26 +24,26 @@ export default function AssignmentsPage() {
   const queueQuery = useQuery({
     queryKey: ["assignment-queue", bucketFilter],
     enabled: canManage,
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       const params = new URLSearchParams({
         unassigned: "1",
         per_page: "100",
       });
       if (bucketFilter) params.set("bucket_id", bucketFilter);
-      return apiFetch<Paginated<Task>>(`/api/v1/tasks?${params}`);
+      return allPages<Task>(`/api/v1/tasks?${params}`, signal);
     },
   });
 
   const bucketsQuery = useQuery({
     queryKey: ["task-buckets"],
     enabled: canManage,
-    queryFn: () => apiFetch<Paginated<TaskBucket>>("/api/v1/task-buckets"),
+    queryFn: ({ signal }) => allPages<TaskBucket>("/api/v1/task-buckets", signal),
   });
 
   const usersQuery = useQuery({
     queryKey: ["users-for-assign"],
     enabled: canManage,
-    queryFn: () => apiFetch<Paginated<User>>("/api/v1/users"),
+    queryFn: ({ signal }) => allPages<User>("/api/v1/users", signal),
   });
 
   const assign = useMutation({
@@ -149,6 +149,9 @@ export default function AssignmentsPage() {
       </div>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {(queueQuery.isError || usersQuery.isError || bucketsQuery.isError) && (
+        <p role="alert" className="text-sm text-destructive">Could not load all assignments, people or buckets. Refresh to retry.</p>
+      )}
 
       {queueQuery.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading queue…</p>
@@ -176,6 +179,7 @@ export default function AssignmentsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   className="field-input min-w-[10rem]"
+                  aria-label={`Assign ${task.title} to`}
                   value={draft.assigneeId}
                   disabled={assign.isPending || staff.length === 0}
                   onChange={(e) =>
@@ -197,6 +201,7 @@ export default function AssignmentsPage() {
                 </select>
                 <select
                   className="field-input min-w-[8rem]"
+                  aria-label={`Bucket for ${task.title}`}
                   value={draft.bucketId}
                   disabled={assign.isPending}
                   onChange={(e) =>
@@ -238,7 +243,7 @@ export default function AssignmentsPage() {
             </li>
           );
         })}
-        {!queueQuery.isLoading && tasks.length === 0 ? (
+        {queueQuery.isSuccess && tasks.length === 0 ? (
           <li className="px-4 py-8 text-center text-sm text-muted-foreground">
             Assignment queue is empty.
           </li>

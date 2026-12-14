@@ -45,7 +45,7 @@ export default function DashboardsListPage() {
 
       {dashboardsQuery.isError ? (
         <div className="surface-card space-y-2 p-4 text-sm text-muted-foreground">
-          <p>Dashboard list is not available yet — the API may still be deploying.</p>
+          <p>Could not load dashboards. {dashboardsQuery.error.message}</p>
           <Link
             href="/dashboards/charts"
             className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -61,8 +61,7 @@ export default function DashboardsListPage() {
         <div className="surface-card space-y-2 p-6 text-sm text-muted-foreground">
           <p>No dashboards configured yet.</p>
           <p className="text-xs">
-            HOD and admin users can seed an operational dashboard from the API when
-            Phase 5 backends are enabled.
+            Use the chart builder to explore your data.
           </p>
         </div>
       ) : null}

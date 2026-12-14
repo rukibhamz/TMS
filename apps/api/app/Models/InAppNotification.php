@@ -26,6 +26,8 @@ class InAppNotification extends Model
 
     public const TYPE_TASK_DUE = 'task_due';
 
+    public const TYPE_TASK_ASSIGNED = 'task_assigned';
+
     public const TYPE_TASK_OVERDUE = 'task_overdue';
 
     public const TYPE_EXTENSION_APPROVED = 'extension_approved';

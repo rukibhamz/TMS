@@ -101,9 +101,10 @@ class DashboardsPhase5Test extends TestCase
     public function test_chart_query_endpoint_works(): void
     {
         Period::factory()->create(['status' => Period::STATUS_OPEN]);
-        $staff = $this->createUserWithRole('staff');
+        Sanctum::actingAs($this->createUserWithRole('staff'));
+        $this->postJson('/api/v1/charts/query', ['metric_key' => 'kpi_organization'])->assertForbidden();
 
-        Sanctum::actingAs($staff);
+        Sanctum::actingAs($this->createUserWithRole('executive'));
 
         $this->postJson('/api/v1/charts/query', [
             'metric_key' => 'kpi_organization',

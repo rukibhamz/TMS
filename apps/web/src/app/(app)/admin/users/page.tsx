@@ -3,10 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
+import { allPages, apiFetch } from "@/lib/api";
 import type { Department, RoleName, User } from "@/types/api";
 
-type ListResponse<T> = { data: T[] };
 
 const ROLES: RoleName[] = ["staff", "hod", "executive", "hr", "finance", "admin"];
 
@@ -16,13 +15,13 @@ export default function AdminUsersPage() {
 
   const usersQuery = useQuery({
     queryKey: ["users"],
-    queryFn: () => apiFetch<ListResponse<User>>("/api/v1/users"),
+    queryFn: () => allPages<User>("/api/v1/users"),
     enabled: hasRole("admin"),
   });
 
   const departmentsQuery = useQuery({
     queryKey: ["departments"],
-    queryFn: () => apiFetch<ListResponse<Department>>("/api/v1/departments"),
+    queryFn: () => allPages<Department>("/api/v1/departments"),
     enabled: hasRole("admin"),
   });
 
@@ -40,7 +39,8 @@ export default function AdminUsersPage() {
         method: "PATCH",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+    onSuccess: () => Promise.all(["users", "users-for-assign", "tasks"].map(key =>
+      queryClient.invalidateQueries({ queryKey: [key] }))),
   });
 
   if (!hasRole("admin")) {

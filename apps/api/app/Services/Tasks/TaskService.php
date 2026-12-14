@@ -2,9 +2,11 @@
 
 namespace App\Services\Tasks;
 
+use App\Models\InAppNotification;
 use App\Models\Task;
 use App\Models\TaskEvent;
 use App\Models\User;
+use App\Services\Notifications\NotificationService;
 use App\Services\Schedule\ScheduleService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +22,7 @@ class TaskService
 
     public function __construct(
         private readonly ScheduleService $scheduleService,
+        private readonly NotificationService $notifications,
     ) {}
 
     /**
@@ -48,6 +51,7 @@ class TaskService
 
             if ($task->assignee_id !== null) {
                 $this->scheduleService->syncTaskAssignment($task);
+                $this->notifyAssignee($task, $actor);
             }
 
             return $task->fresh() ?? $task;
@@ -67,7 +71,22 @@ class TaskService
             throw new InvalidArgumentException('baseline_due_date is immutable.');
         }
 
+        if (($attributes['status'] ?? null) === Task::STATUS_DONE) {
+            unset($attributes['status']);
+
+            return DB::transaction(function () use ($task, $attributes, $actor): Task {
+                if ($attributes !== []) {
+                    $task = $this->update($task, $attributes, $actor);
+                }
+
+                return $this->complete($task, $actor)['task'];
+            });
+        }
+
         $previousAssigneeId = $task->assignee_id;
+        if (isset($attributes['status']) && $task->isComplete()) {
+            $attributes['completed_at'] = null;
+        }
         $changes = [];
 
         foreach ($attributes as $field => $value) {
@@ -108,11 +127,15 @@ class TaskService
 
             if (array_key_exists('assignee_id', $changes)
                 || array_key_exists('start_date', $changes)
-                || array_key_exists('title', $changes)) {
+                || array_key_exists('title', $changes)
+                || array_key_exists('status', $changes)) {
                 $this->scheduleService->syncTaskAssignment(
                     $task->fresh() ?? $task,
                     $previousAssigneeId !== null ? (int) $previousAssigneeId : null,
                 );
+            }
+            if (isset($changes['assignee_id'])) {
+                $this->notifyAssignee($task->fresh(), $actor);
             }
 
             return $task->fresh() ?? $task;
@@ -127,6 +150,11 @@ class TaskService
         $completedAt ??= now();
 
         return DB::transaction(function () use ($task, $actor, $completedAt): array {
+            $task = Task::query()->lockForUpdate()->findOrFail($task->id);
+            if ($task->isComplete() && $task->completed_at !== null) {
+                return ['task' => $task, 'lateness' => $this->determineLateness($task, $task->completed_at)];
+            }
+
             $task->status = Task::STATUS_DONE;
             $task->completed_at = $completedAt;
             $task->save();
@@ -173,8 +201,22 @@ class TaskService
         });
     }
 
+    private function notifyAssignee(Task $task, User $actor): void
+    {
+        if ($task->assignee_id && $task->assignee_id !== $actor->id && $task->assignee) {
+            $this->notifications->notify($task->assignee, InAppNotification::TYPE_TASK_ASSIGNED, [
+                'task_id' => $task->id,
+                'title' => $task->title,
+            ]);
+        }
+    }
+
     private function determineLateness(Task $task, Carbon $completedAt): string
     {
+        if (! $task->baseline_due_date || ! $task->due_date) {
+            return self::LATENESS_ON_TIME;
+        }
+
         $completedDate = $completedAt->toDateString();
         $baseline = $task->baseline_due_date->toDateString();
         $due = $task->due_date->toDateString();

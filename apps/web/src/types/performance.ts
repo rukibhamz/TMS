@@ -105,7 +105,8 @@ export interface Appraisal {
 }
 
 export interface KpiSnapshot {
-  id?: number;
+  id?: number | null;
+  source?: "live" | "snapshot";
   entity_type: string;
   entity_id: number;
   period_id: number;

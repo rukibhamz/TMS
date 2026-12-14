@@ -9,10 +9,9 @@ import { EvidenceViewer } from "@/components/evidence/evidence-viewer";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { allPages, apiFetch, ensureCsrfCookie } from "@/lib/api";
 import { evidencePreviewKind } from "@/lib/evidence-viewer";
 import { evidenceStatusVariant, formatAttachableLabel } from "@/lib/performance-utils";
-import type { Paginated } from "@/types/api";
 import type { Evidence, EvidenceStatus } from "@/types/performance";
 
 type DownloadUrlResponse = { url: string };
@@ -59,7 +58,7 @@ export default function EvidencePage() {
         params.set("attachable_id", taskIdFromQuery);
       }
       const qs = params.toString();
-      return apiFetch<Paginated<Evidence>>(
+      return allPages<Evidence>(
         `/api/v1/evidence${qs ? `?${qs}` : ""}`,
       );
     },
@@ -139,7 +138,7 @@ export default function EvidencePage() {
       {taskIdFromQuery ? (
         <p className="text-sm text-muted-foreground">
           Prefilled for task #{taskIdFromQuery}.{" "}
-          <Link href="/tasks" className="text-primary underline-offset-2 hover:underline">
+          <Link href={`/tasks?task=${encodeURIComponent(taskIdFromQuery)}`} className="text-primary underline-offset-2 hover:underline">
             Back to tasks
           </Link>
         </p>

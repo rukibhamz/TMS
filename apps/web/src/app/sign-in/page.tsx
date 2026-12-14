@@ -10,7 +10,7 @@ const allowLocalLogin =
   process.env.NEXT_PUBLIC_ALLOW_LOCAL_LOGIN === "true";
 
 export default function SignInPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, error, refresh } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -28,15 +28,14 @@ export default function SignInPage() {
             TMS
           </div>
           <h1 className="mt-10 max-w-sm text-3xl font-bold leading-tight tracking-tight">
-            Performance clarity for every role.
+            Plan the week and track progress.
           </h1>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-sidebar-foreground/70">
-            Goals, tasks, programmes and readiness in one dense workspace —
-            built for departments that ship on time.
+            Connect daily work to department goals, share evidence and review results.
           </p>
         </div>
         <p className="relative text-xs text-sidebar-foreground/45">
-          Sign in with your organisation Microsoft account.
+          Sign in with your organisation’s Microsoft account.
         </p>
       </aside>
 
@@ -62,12 +61,13 @@ export default function SignInPage() {
             Sign in with Microsoft
           </Button>
 
+          {error && <p role="alert" className="mt-4 text-sm text-destructive">{error} <button onClick={refresh} className="underline">Retry</button></p>}
           {allowLocalLogin && (
             <div className="mt-6 space-y-3 border-t border-border pt-5">
               <p className="text-center text-xs font-medium text-muted-foreground">
                 Local development only
               </p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {(["admin", "hod", "staff", "finance"] as const).map((role) => (
                   <Button
                     key={role}

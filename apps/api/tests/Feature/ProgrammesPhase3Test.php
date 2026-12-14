@@ -38,6 +38,25 @@ class ProgrammesPhase3Test extends TestCase
         parent::tearDown();
     }
 
+    public function test_programme_creation_generates_once_and_can_return_to_undated(): void
+    {
+        $department = Department::factory()->create();
+        $hod = $this->createUserWithRole('hod', ['department_id' => $department->id]);
+        Sanctum::actingAs($hod);
+        $template = ProgrammeTemplate::factory()->create(['department_id' => $department->id]);
+        $phase = TemplatePhase::factory()->create(['template_id' => $template->id]);
+        TemplateItem::factory()->create(['template_id' => $template->id, 'phase_id' => $phase->id, 'offset_days' => 2]);
+        $id = $this->postJson('/api/v1/programmes', [
+            'department_id' => $department->id, 'template_id' => $template->id,
+            'type' => 'event', 'name' => 'Annual meeting', 'start_date' => '2026-12-14',
+        ])->assertCreated()->json('data.id');
+        $this->assertSame('2026-12-16', Task::where('programme_id', $id)->sole()->due_date->toDateString());
+        $this->postJson("/api/v1/programmes/{$id}/generate-tasks")->assertJsonPath('created', 0);
+        $this->patchJson("/api/v1/programmes/{$id}", ['start_date' => null])
+            ->assertOk()->assertJsonPath('data.date_status', Programme::DATE_TO_BE_SET);
+        $this->postJson("/api/v1/programmes/{$id}/generate-tasks")->assertUnprocessable();
+    }
+
     public function test_generate_tasks_from_template_sets_due_as_start_plus_offset(): void
     {
         $department = Department::factory()->create();
@@ -245,6 +264,27 @@ class ProgrammesPhase3Test extends TestCase
             ->assertJsonPath('data.incomplete', false);
     }
 
+    public function test_import_handles_bom_quoted_newlines_and_missing_dates(): void
+    {
+        $department = Department::factory()->create();
+        Sanctum::actingAs($this->createUserWithRole('hod', ['department_id' => $department->id]));
+        $csv = "\xEF\xBB\xBFref,title,due_date,programme_name\nA,\"Plan\nmeeting\",2026-12-14,Forum\nB,Missing,,Forum\n";
+        $csv .= "C,Impossible,2026-02-30,Forum\nD,Relative,tomorrow,Forum\n";
+        $id = $this->post('/api/v1/imports', [
+            'department_id' => $department->id,
+            'file' => UploadedFile::fake()->createWithContent('quoted.csv', $csv),
+        ])->assertCreated()->json('data.id');
+        $keys = ['ref', 'title', 'due_date', 'programme_name'];
+        $this->postJson("/api/v1/imports/{$id}/preview", ['mapping' => array_combine($keys, $keys)])
+            ->assertOk()->assertJsonCount(4, 'rows')->assertJsonPath('rows.0.data.title', "Plan\nmeeting")
+            ->assertJsonPath('rows.1.problems.0.code', 'missing_due_date')
+            ->assertJsonPath('rows.2.problems.0.code', 'missing_due_date')
+            ->assertJsonPath('rows.3.problems.0.code', 'missing_due_date');
+        $this->postJson("/api/v1/imports/{$id}/commit")
+            ->assertOk()->assertJsonPath('summary.created', 1)->assertJsonPath('summary.skipped', 3);
+        $this->assertDatabaseHas('programmes', ['name' => 'Forum']);
+    }
+
     public function test_import_csv_idempotent_and_past_due_to_verify(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-06-10 12:00:00'));
@@ -296,6 +336,8 @@ CSV;
         $this->assertSame(Task::STATUS_TO_VERIFY, $tasks->firstWhere('ref', 'IMP-1')->status);
         $this->assertSame(Task::STATUS_NOT_STARTED, $tasks->firstWhere('ref', 'IMP-2')->status);
 
+        $finished = $tasks->firstWhere('ref', 'IMP-1');
+        $finished->update(['status' => Task::STATUS_DONE, 'completed_at' => now(), 'due_date' => '2026-06-15']);
         $secondCommit = $this->postJson("/api/v1/imports/{$importJobId}/commit", [
             'mapping' => $mapping,
             'programme_name' => 'Summer Gala',
@@ -303,6 +345,8 @@ CSV;
 
         $this->assertSame(0, $secondCommit->json('summary.created'));
         $this->assertSame(2, $secondCommit->json('summary.updated'));
+        $this->assertTrue($finished->refresh()->isComplete());
+        $this->assertSame('2026-06-15', $finished->due_date->toDateString());
         $this->assertSame(2, Task::query()->where('programme_id', $programmeId)->count());
     }
 

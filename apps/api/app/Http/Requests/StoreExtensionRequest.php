@@ -21,7 +21,7 @@ class StoreExtensionRequest extends FormRequest
         $task = $this->route('task');
 
         return [
-            'new_due_date' => ['required', 'date', 'after:'.$task->due_date->toDateString()],
+            'new_due_date' => ['required', 'date', 'after:'.($task->due_date?->toDateString() ?? 'today')],
             'reason' => ['required', 'string', 'max:2000'],
         ];
     }

@@ -12,12 +12,12 @@ class ExtensionRequestPolicy
 
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['admin', 'hod', 'staff', 'executive', 'hr']);
+        return $user->hasRole('admin') || ($user->hasRole('hod') && $user->department_id !== null);
     }
 
     public function view(User $user, ExtensionRequest $extensionRequest): bool
     {
-        return $this->viewAny($user);
+        return $this->approve($user, $extensionRequest) || $extensionRequest->requested_by === $user->id;
     }
 
     public function create(User $user): bool
@@ -27,6 +27,10 @@ class ExtensionRequestPolicy
 
     public function approve(User $user, ExtensionRequest $extensionRequest): bool
     {
+        if ($extensionRequest->task === null) {
+            return false;
+        }
+
         if ($user->hasRole('admin')) {
             return true;
         }

@@ -1,5 +1,7 @@
 "use client";
 
+import { localDay } from "@/lib/work-dates";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -10,7 +12,7 @@ import type { ActivityRange, ActivityReportData, SavedActivityReport } from "@/t
 type ListResponse<T> = { data: T[] };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDay();
 }
 
 export default function ReportsPage() {

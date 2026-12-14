@@ -23,7 +23,8 @@ class TaskBucketController extends Controller
 
         if ($request->filled('department_id')) {
             $query->where('department_id', $request->integer('department_id'));
-        } elseif (! $user->hasAnyRole(['admin', 'executive', 'hr'])) {
+        }
+        if (! $user->hasAnyRole(['admin', 'executive', 'hr'])) {
             $query->where('department_id', $user->department_id);
         }
 
@@ -38,6 +39,7 @@ class TaskBucketController extends Controller
         $user = $request->user();
 
         if ($user->hasRole('hod') && ! $user->hasRole('admin')) {
+            abort_if($user->department_id === null, 403);
             $data['department_id'] = $user->department_id;
         }
 

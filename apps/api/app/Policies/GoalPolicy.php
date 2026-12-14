@@ -22,7 +22,8 @@ class GoalPolicy
         }
 
         if ($user->hasRole('hod') && $user->department_id !== null) {
-            return $goal->department_id === null || (int) $goal->department_id === (int) $user->department_id;
+            return ($goal->department_id === null && $goal->level === Goal::LEVEL_ORGANIZATION)
+                || (int) $goal->department_id === (int) $user->department_id;
         }
 
         return (int) $goal->owner_user_id === (int) $user->id;
@@ -58,6 +59,6 @@ class GoalPolicy
 
     public function manageProgressOverride(User $user, Goal $goal): bool
     {
-        return $this->update($user, $goal);
+        return $user->hasAnyRole(['admin', 'hod', 'executive']) && $this->update($user, $goal);
     }
 }

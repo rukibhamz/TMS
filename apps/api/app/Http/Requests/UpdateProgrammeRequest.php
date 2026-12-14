@@ -20,7 +20,7 @@ class UpdateProgrammeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'template_id' => ['nullable', 'integer', 'exists:programme_templates,id'],
+            'template_id' => ['nullable', 'integer', Rule::exists('programme_templates', 'id')->where('department_id', $this->route('programme')->department_id)->whereNull('deleted_at')],
             'type' => ['sometimes', 'string', Rule::in([
                 ProgrammeTemplate::TYPE_EVENT,
                 ProgrammeTemplate::TYPE_CAMPAIGN,

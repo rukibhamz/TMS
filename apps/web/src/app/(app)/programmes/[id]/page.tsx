@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
+import { allPages, apiFetch } from "@/lib/api";
 import type { Programme, Readiness } from "@/types/programmes";
 import type { Task } from "@/types/work";
 
 type Wrapped<T> = { data: T };
-type ListResponse<T> = { data: T[] };
 
 function ragStyles(rag: string): string {
   const map: Record<string, string> = {
@@ -43,25 +42,22 @@ export default function ProgrammeDetailPage() {
   const readinessQuery = useQuery({
     queryKey: ["programme-readiness", id],
     enabled: Number.isFinite(id),
-    queryFn: () =>
-      apiFetch<Readiness>(`/api/v1/programmes/${id}/readiness`),
+    queryFn: () => apiFetch<Readiness>(`/api/v1/programmes/${id}/readiness`),
   });
 
   const tasksQuery = useQuery({
     queryKey: ["tasks", { programme_id: id }],
     enabled: Number.isFinite(id),
-    queryFn: () =>
-      apiFetch<ListResponse<Task>>(
-        `/api/v1/tasks?programme_id=${id}`,
-      ),
+    queryFn: ({ signal }) =>
+      allPages<Task>(`/api/v1/tasks?programme_id=${id}`, signal),
   });
 
   const generateTasks = useMutation({
     mutationFn: () =>
-      apiFetch<{ created: number }>(
-        `/api/v1/programmes/${id}/generate-tasks`,
-        { method: "POST", body: JSON.stringify({}) },
-      ),
+      apiFetch<{ created: number }>(`/api/v1/programmes/${id}/generate-tasks`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       queryClient.invalidateQueries({ queryKey: ["programme-readiness", id] });
@@ -70,9 +66,8 @@ export default function ProgrammeDetailPage() {
 
   const confirmTask = useMutation({
     mutationFn: (taskId: number) =>
-      apiFetch(`/api/v1/tasks/${taskId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "done" }),
+      apiFetch(`/api/v1/tasks/${taskId}/complete`, {
+        method: "POST",
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
@@ -80,14 +75,31 @@ export default function ProgrammeDetailPage() {
     },
   });
 
+  const changeStart = useMutation({
+    mutationFn: (date: string) =>
+      apiFetch(`/api/v1/programmes/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ start_date: date }),
+      }),
+    onSuccess: () =>
+      Promise.all(
+        [
+          "programmes",
+          "programme",
+          "programme-readiness",
+          "assignment-queue",
+          "tasks",
+          "task-events",
+          "schedule-items",
+        ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      ),
+  });
   const programme = programmeQuery.data;
   const readiness = readinessQuery.data;
   const tasks = tasksQuery.data?.data ?? [];
 
   if (programmeQuery.isLoading) {
-    return (
-      <p className="text-sm text-muted-foreground">Loading programme…</p>
-    );
+    return <p className="text-sm text-muted-foreground">Loading programme…</p>;
   }
 
   if (programmeQuery.isError || !programme) {
@@ -97,7 +109,10 @@ export default function ProgrammeDetailPage() {
         <p className="mt-1 text-sm text-muted-foreground">
           This programme may not exist or you may not have access.
         </p>
-        <Link href="/programmes" className="mt-3 inline-block text-sm text-primary">
+        <Link
+          href="/programmes"
+          className="mt-3 inline-block text-sm text-primary"
+        >
           Back to programmes
         </Link>
       </div>
@@ -125,7 +140,11 @@ export default function ProgrammeDetailPage() {
         </div>
         {canManage && (
           <Button
-            disabled={generateTasks.isPending || !programme.template_id}
+            disabled={
+              generateTasks.isPending ||
+              !programme.template_id ||
+              !programme.start_date
+            }
             onClick={() => generateTasks.mutate()}
           >
             Generate tasks
@@ -133,6 +152,55 @@ export default function ProgrammeDetailPage() {
         )}
       </div>
 
+      {canManage && (
+        <form
+          key={programme.start_date}
+          className="surface-card flex flex-wrap items-end gap-3 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            changeStart.mutate(
+              String(new FormData(e.currentTarget).get("date")),
+            );
+          }}
+        >
+          <label>
+            <span className="field-label">Programme start date</span>
+            <input
+              name="date"
+              type="date"
+              required
+              className="field-input"
+              defaultValue={programme.start_date ?? ""}
+            />
+          </label>
+          <Button type="submit" disabled={changeStart.isPending}>
+            Save date
+          </Button>
+          <p className="w-full text-xs text-muted-foreground">
+            Changing this date recalculates due dates for open template tasks
+            without approved extensions.
+          </p>
+          {changeStart.isSuccess && (
+            <p role="status" className="text-sm text-primary">
+              Programme date saved.
+            </p>
+          )}
+        </form>
+      )}
+      {[
+        changeStart,
+        generateTasks,
+        confirmTask,
+        tasksQuery,
+        readinessQuery,
+      ].map(
+        (request, index) =>
+          request.error && (
+            <p key={index} role="alert" className="text-sm text-destructive">
+              {request.error.message}
+            </p>
+          ),
+      )}
       {!programme.template_id && canManage && (
         <p className="text-sm text-amber-800 bg-amber-50 rounded-md px-3 py-2">
           Attach a template to the programme before generating checklist tasks.
@@ -210,7 +278,14 @@ export default function ProgrammeDetailPage() {
                   <td className="px-3 py-2 font-mono text-xs">
                     {task.ref ?? "—"}
                   </td>
-                  <td className="px-3 py-2">{task.title}</td>
+                  <td className="px-3 py-2">
+                    <Link
+                      className="text-primary hover:underline"
+                      href={`/tasks?task=${task.id}`}
+                    >
+                      {task.title}
+                    </Link>
+                  </td>
                   <td className="px-3 py-2">{task.area_key ?? "—"}</td>
                   <td className="px-3 py-2">{task.status}</td>
                   <td className="px-3 py-2">{task.due_date}</td>

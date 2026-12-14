@@ -8,9 +8,12 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class ScheduleService
 {
+    public const ASSIGNMENT_NOTE = 'Auto-added from assigned task';
+
     /**
      * @return Collection<int, ScheduleItem>
      */
@@ -42,6 +45,7 @@ class ScheduleService
 
                 $item = ScheduleItem::query()
                     ->where('user_id', $user->id)
+                    ->whereNull('task_id')
                     ->whereDate('date', $date->toDateString())
                     ->where('start_time', $startTime)
                     ->first();
@@ -73,14 +77,15 @@ class ScheduleService
             ScheduleItem::query()
                 ->where('task_id', $task->id)
                 ->where('user_id', $previousAssigneeId)
+                ->where('notes', self::ASSIGNMENT_NOTE)
                 ->where('status', ScheduleItem::STATUS_PLANNED)
                 ->delete();
         }
 
-        if ($task->assignee_id === null) {
+        if ($task->assignee_id === null || ! $task->countsTowardReadiness()) {
             ScheduleItem::query()
                 ->where('task_id', $task->id)
-                ->where('status', ScheduleItem::STATUS_PLANNED)
+                ->where('notes', self::ASSIGNMENT_NOTE)
                 ->delete();
 
             return null;
@@ -90,15 +95,17 @@ class ScheduleService
         $existing = ScheduleItem::query()
             ->where('task_id', $task->id)
             ->where('user_id', $task->assignee_id)
+            ->where('notes', self::ASSIGNMENT_NOTE)
             ->orderByDesc('id')
             ->first();
 
         if ($existing !== null) {
-            $existing->date = $date;
-            $existing->description = $this->taskScheduleDescription($task);
-            if ($task->isComplete()) {
-                $existing->status = ScheduleItem::STATUS_DONE;
+            if ($existing->date->toDateString() !== $date) {
+                [$existing->start_time, $existing->end_time] = $this->nextFreeSlot((int) $task->assignee_id, $date);
+                $existing->date = $date;
             }
+            $existing->description = $this->taskScheduleDescription($task);
+            $existing->status = $task->isComplete() ? ScheduleItem::STATUS_DONE : ScheduleItem::STATUS_PLANNED;
             $existing->save();
 
             return $existing;
@@ -116,7 +123,7 @@ class ScheduleService
             'status' => $task->isComplete()
                 ? ScheduleItem::STATUS_DONE
                 : ScheduleItem::STATUS_PLANNED,
-            'notes' => 'Auto-added from assigned task',
+            'notes' => self::ASSIGNMENT_NOTE,
         ]);
     }
 
@@ -154,26 +161,21 @@ class ScheduleService
         $occupied = ScheduleItem::query()
             ->where('user_id', $userId)
             ->whereDate('date', $date)
-            ->pluck('start_time')
-            ->map(fn ($time): string => $this->normalizeTime((string) $time))
-            ->all();
+            ->get(['start_time', 'end_time']);
 
-        $cursor = Carbon::createFromTime(9, 0, 0);
-        for ($i = 0; $i < 24; $i++) {
-            $start = $cursor->format('H:i:s');
-            if (! in_array($start, $occupied, true)) {
-                $end = $cursor->copy()->addHour()->format('H:i:s');
-
-                return [$start, $end];
+        foreach ([60, 30, 15] as $duration) {
+            for ($minute = 9 * 60; $minute + $duration < 24 * 60; $minute += 15) {
+                $cursor = Carbon::createFromTime(0)->addMinutes($minute);
+                $start = $cursor->format('H:i:s');
+                $end = $cursor->addMinutes($duration)->format('H:i:s');
+                if (! $occupied->contains(fn ($item) => $this->normalizeTime($item->start_time) < $end
+                    && $this->normalizeTime($item->end_time) > $start)) {
+                    return [$start, $end];
+                }
             }
-            $cursor->addHour();
         }
 
-        // Fallback if the day is packed: append after last occupied hour.
-        $start = $cursor->format('H:i:s');
-        $end = $cursor->copy()->addHour()->format('H:i:s');
-
-        return [$start, $end];
+        throw ValidationException::withMessages(['date' => 'No free slot remains on '.$date.'. Free up a schedule block first.']);
     }
 
     private function normalizeTime(string $time): string

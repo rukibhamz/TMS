@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ChartQueryRequest;
 use App\Services\Metrics\MetricsService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use InvalidArgumentException;
 
@@ -19,10 +18,10 @@ class ChartController extends Controller
     public function query(ChartQueryRequest $request): JsonResponse
     {
         $metricKey = $request->string('metric_key')->toString();
-        $filters = $request->input('filters', []);
+        $filters = $request->validated('filters', []);
 
         try {
-            $result = $this->metricsService->query($metricKey, is_array($filters) ? $filters : []);
+            $result = $this->metricsService->queryFor($request->user(), $metricKey, is_array($filters) ? $filters : []);
         } catch (InvalidArgumentException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }
@@ -33,15 +32,13 @@ class ChartController extends Controller
         ]);
     }
 
-    public function exportCsv(Request $request): Response
+    public function exportCsv(ChartQueryRequest $request): Response
     {
-        $validated = $request->validate([
-            'metric_key' => ['required', 'string', 'max:120'],
-            'filters' => ['nullable', 'array'],
-        ]);
+        $validated = $request->validated();
 
         try {
-            $result = $this->metricsService->query(
+            $result = $this->metricsService->queryFor(
+                $request->user(),
                 (string) $validated['metric_key'],
                 is_array($validated['filters'] ?? null) ? $validated['filters'] : [],
             );

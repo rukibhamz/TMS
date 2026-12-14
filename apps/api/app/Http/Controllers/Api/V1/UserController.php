@@ -17,9 +17,10 @@ class UserController extends Controller
         $actor = request()->user();
         $query = User::query()
             ->with(['roles', 'department', 'manager'])
-            ->orderBy('name');
+            ->orderBy('name')->orderBy('id');
 
         if ($actor && $actor->hasRole('hod') && ! $actor->hasRole('admin')) {
+            abort_if($actor->department_id === null, 403);
             $query->where('department_id', $actor->department_id);
         }
 

@@ -19,6 +19,9 @@ class ImportController extends Controller
     public function store(StoreImportRequest $request): ImportJobResource
     {
         $this->authorize('create', ImportJob::class);
+        if (! $request->user()->hasRole('admin')) {
+            abort_unless($request->integer('department_id') === $request->user()->department_id, 403);
+        }
 
         try {
             $importJob = $this->importService->storeUpload(

@@ -5,10 +5,9 @@ import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { allPages, apiFetch, ensureCsrfCookie } from "@/lib/api";
 import type { Department, User } from "@/types/api";
 
-type ListResponse<T> = { data: T[] };
 
 type Draft = {
   name: string;
@@ -32,13 +31,13 @@ export default function AdminDepartmentsPage() {
 
   const departmentsQuery = useQuery({
     queryKey: ["departments"],
-    queryFn: () => apiFetch<ListResponse<Department>>("/api/v1/departments"),
+    queryFn: () => allPages<Department>("/api/v1/departments"),
     enabled: hasRole("admin"),
   });
 
   const usersQuery = useQuery({
     queryKey: ["users"],
-    queryFn: () => apiFetch<ListResponse<User>>("/api/v1/users"),
+    queryFn: () => allPages<User>("/api/v1/users"),
     enabled: hasRole("admin"),
   });
 

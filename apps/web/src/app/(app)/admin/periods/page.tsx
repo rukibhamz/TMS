@@ -4,10 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
+import { allPages, apiFetch } from "@/lib/api";
 import type { Period } from "@/types/api";
 
-type ListResponse<T> = { data: T[] };
 
 export default function AdminPeriodsPage() {
   const { hasRole } = useAuth();
@@ -21,7 +20,7 @@ export default function AdminPeriodsPage() {
 
   const periodsQuery = useQuery({
     queryKey: ["periods"],
-    queryFn: () => apiFetch<ListResponse<Period>>("/api/v1/periods"),
+    queryFn: () => allPages<Period>("/api/v1/periods"),
     enabled: hasRole("admin"),
   });
 
@@ -43,7 +42,8 @@ export default function AdminPeriodsPage() {
         method: "PATCH",
         body: JSON.stringify({ status: "closed" }),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["periods"] }),
+    onSuccess: () => Promise.all(["periods","goals","tasks","dashboard-strip","kpi-user","kpi-department","kpi-organization"].map(key =>
+      queryClient.invalidateQueries({ queryKey: [key] }))),
   });
 
   if (!hasRole("admin")) {
@@ -122,6 +122,7 @@ export default function AdminPeriodsPage() {
         </Button>
       </form>
 
+      {(closePeriod.error || createPeriod.error) && <p role="alert" className="text-sm text-destructive">{(closePeriod.error || createPeriod.error)?.message}</p>}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-muted/60 text-muted-foreground">
@@ -147,7 +148,10 @@ export default function AdminPeriodsPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => closePeriod.mutate(period.id)}
+                      disabled={closePeriod.isPending}
+                      onClick={() => {
+                        if (window.confirm(`Close ${period.name}? This saves KPI snapshots and locks linked goals and tasks.`)) closePeriod.mutate(period.id);
+                      }}
                     >
                       Close
                     </Button>

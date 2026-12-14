@@ -2,15 +2,26 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api";
 import type { AppNotification } from "@/types/work";
 
-type ListResponse<T> = { data: T[] };
+type ListResponse<T> = { data: T[]; unread_count: number };
 
 export function NotificationsMenu() {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function close(event: PointerEvent) {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
   const queryClient = useQueryClient();
 
   const notificationsQuery = useQuery({
@@ -35,14 +46,26 @@ export function NotificationsMenu() {
   });
 
   const items = notificationsQuery.data?.data ?? [];
-  const unread = items.filter((n) => !n.read_at).length;
+  const unread =
+    notificationsQuery.data?.unread_count ??
+    items.filter((n) => !n.read_at).length;
 
   return (
-    <div className="relative">
+    <div
+      ref={menu}
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          setOpen(false);
+          menu.current?.querySelector("button")?.focus();
+        }
+      }}
+    >
       <Button
         variant="outline"
         size="sm"
         aria-label="Notifications"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <Bell className="h-4 w-4" />
@@ -53,7 +76,7 @@ export function NotificationsMenu() {
         )}
       </Button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-border bg-card shadow-lg">
+        <div className="fixed inset-x-3 top-14 z-50 rounded-lg border border-border bg-card shadow-lg sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-sm font-medium">Notifications</span>
             <button
@@ -64,7 +87,12 @@ export function NotificationsMenu() {
             </button>
           </div>
           <ul className="max-h-80 overflow-y-auto">
-            {items.slice(0, 20).map((n) => (
+            {notificationsQuery.isError && (
+              <li role="alert" className="p-3 text-sm">
+                Could not load notifications.
+              </li>
+            )}
+            {items.map((n) => (
               <li
                 key={n.id}
                 className={`border-b border-border px-3 py-2 text-sm ${
@@ -75,10 +103,17 @@ export function NotificationsMenu() {
                   className="w-full text-left"
                   onClick={() => {
                     if (!n.read_at) markRead.mutate(n.id);
+                    const task = Number(n.payload?.task_id);
+                    if (task || n.type.startsWith("finance_")) {
+                      setOpen(false);
+                      router.push(task ? `/tasks?task=${task}` : "/finance");
+                    }
                   }}
                 >
                   <div className="font-medium">
                     {labelForNotification(n.type)}
+                    {typeof n.payload?.title === "string" &&
+                      ` · ${n.payload.title}`}
                   </div>
                   <div className="text-xs">
                     {n.created_at
@@ -88,7 +123,7 @@ export function NotificationsMenu() {
                 </button>
               </li>
             ))}
-            {items.length === 0 && (
+            {notificationsQuery.isSuccess && items.length === 0 && (
               <li className="px-3 py-4 text-sm text-muted-foreground">
                 No notifications.
               </li>
@@ -102,6 +137,8 @@ export function NotificationsMenu() {
 
 function labelForNotification(type: string): string {
   switch (type) {
+    case "task_assigned":
+      return "Task assigned";
     case "task_due":
       return "Task due soon";
     case "task_overdue":

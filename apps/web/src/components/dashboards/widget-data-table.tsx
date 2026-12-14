@@ -28,8 +28,10 @@ export function WidgetDataTable({
     );
   }
 
+  const normalized = columns?.map((column: TableColumn | string) =>
+    typeof column === "string" ? { key: column, label: formatColumnLabel(column) } : column);
   const keys =
-    columns?.map((c) => c.key) ??
+    normalized?.map((c) => c.key) ??
     Array.from(
       rows.reduce((set, row) => {
         Object.keys(row).forEach((k) => set.add(k));
@@ -38,7 +40,7 @@ export function WidgetDataTable({
     );
 
   const labels = new Map(
-    (columns ?? []).map((c) => [c.key, c.label] as const),
+    (normalized ?? []).map((c) => [c.key, c.label] as const),
   );
 
   return (

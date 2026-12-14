@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\KpiSnapshot;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
 
-/** @mixin \App\Models\KpiSnapshot */
+/** @mixin KpiSnapshot */
 class KpiSnapshotResource extends JsonResource
 {
     /**
@@ -19,6 +20,8 @@ class KpiSnapshotResource extends JsonResource
             'entity_type' => $this->entity_type,
             'entity_id' => $this->entity_id,
             'period_id' => $this->period_id,
+            'period' => new PeriodResource($this->period),
+            'source' => $this->resource->exists ? 'snapshot' : 'live',
             'metrics' => $this->metrics,
             'score' => $this->score,
             'computed_at' => $this->formatDateTime($this->computed_at),

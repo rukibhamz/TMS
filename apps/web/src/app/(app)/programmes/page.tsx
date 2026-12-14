@@ -7,11 +7,10 @@ import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
+import { allPages, apiFetch } from "@/lib/api";
 import type { Department } from "@/types/api";
 import type { Programme, ProgrammeTemplate, ProgrammeType } from "@/types/programmes";
 
-type ListResponse<T> = { data: T[] };
 
 const TYPES: ProgrammeType[] = ["event", "campaign", "project", "cycle"];
 
@@ -30,19 +29,19 @@ export default function ProgrammesPage() {
 
   const programmesQuery = useQuery({
     queryKey: ["programmes"],
-    queryFn: () => apiFetch<ListResponse<Programme>>("/api/v1/programmes"),
+    queryFn: () => allPages<Programme>("/api/v1/programmes"),
   });
 
   const templatesQuery = useQuery({
     queryKey: ["programme-templates"],
     queryFn: () =>
-      apiFetch<ListResponse<ProgrammeTemplate>>("/api/v1/programme-templates"),
+      allPages<ProgrammeTemplate>("/api/v1/programme-templates"),
     enabled: canCreate,
   });
 
   const departmentsQuery = useQuery({
     queryKey: ["departments"],
-    queryFn: () => apiFetch<ListResponse<Department>>("/api/v1/departments"),
+    queryFn: () => allPages<Department>("/api/v1/departments"),
     enabled: canCreate && hasRole("admin"),
   });
 
@@ -61,6 +60,8 @@ export default function ProgrammesPage() {
         department_id: "",
       });
       queryClient.invalidateQueries({ queryKey: ["programmes"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["assignment-queue"] });
     },
   });
 
@@ -135,7 +136,7 @@ export default function ProgrammesPage() {
               }
             >
               <option value="">None</option>
-              {templates.map((t) => (
+              {templates.filter(t => t.department_id === Number(form.department_id || user?.department_id)).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.type})
                 </option>
@@ -160,7 +161,7 @@ export default function ProgrammesPage() {
                 className="field-input"
                 value={form.department_id}
                 onChange={(e) =>
-                  setForm((f) => ({ ...f, department_id: e.target.value }))
+                  setForm((f) => ({ ...f, department_id: e.target.value, template_id: "" }))
                 }
               >
                 <option value="">
@@ -184,6 +185,7 @@ export default function ProgrammesPage() {
         </form>
       )}
 
+      {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
       {programmesQuery.isLoading && (
         <p className="text-sm text-muted-foreground">Loading programmes…</p>
       )}

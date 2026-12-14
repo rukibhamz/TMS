@@ -20,7 +20,9 @@ function MetricsBreakdown({ metrics }: { metrics: Record<string, unknown> }) {
   const entries = Object.entries(metrics ?? {});
   if (entries.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">No metric breakdown in this snapshot.</p>
+      <p className="text-sm text-muted-foreground">
+        No metric breakdown in this snapshot.
+      </p>
     );
   }
   return (
@@ -33,10 +35,30 @@ function MetricsBreakdown({ metrics }: { metrics: Record<string, unknown> }) {
           <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {key.replace(/_/g, " ")}
           </dt>
-          <dd className="mt-1 font-medium">
-            {typeof value === "object" && value !== null
-              ? JSON.stringify(value)
-              : String(value)}
+          <dd className="mt-1 space-y-1 font-medium">
+            {Array.isArray(value)
+              ? value.length
+                ? value.map((entry, index) => (
+                    <div
+                      key={index}
+                      className="flex flex-wrap justify-between gap-2"
+                    >
+                      <span>
+                        {entry.department_id
+                          ? "Department #" + entry.department_id
+                          : "Staff #" + entry.user_id}
+                      </span>
+                      <span>{formatScore(entry.score)}</span>
+                    </div>
+                  ))
+                : "No entries"
+              : typeof value === "object" && value !== null
+                ? Object.entries(value).map(([label, number]) => (
+                    <p key={label} className="capitalize">
+                      {label.replaceAll("_", " ")} · {String(number)}
+                    </p>
+                  ))
+                : String(value ?? "—")}
           </dd>
         </div>
       ))}
@@ -70,7 +92,8 @@ function KpiCard({
       ) : null}
       {error ? (
         <p className="text-sm text-muted-foreground">
-          Snapshot not available yet — KPI endpoints may still be deploying.
+          Could not load the KPI. Check that a reporting period exists and try
+          again.
         </p>
       ) : null}
       {!loading && !error && !snapshot ? (
@@ -83,7 +106,10 @@ function KpiCard({
               {formatScore(snapshot.score)}
             </span>
             <span className="text-xs text-muted-foreground">
-              Computed{" "}
+              {snapshot.source === "live"
+                ? "Live calculation"
+                : "Saved snapshot"}{" "}
+              ·{" "}
               {snapshot.computed_at
                 ? new Date(snapshot.computed_at).toLocaleString()
                 : "—"}
@@ -134,7 +160,7 @@ export default function KpiPage() {
     <div className="space-y-6">
       <PageHeader
         title="KPI"
-        description="Period snapshots blend scorecard and appraisal performance. Scores are always shown with a full breakdown."
+        description="View scorecard and appraisal results for the latest reporting period."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -169,7 +195,7 @@ export default function KpiPage() {
 
       {!showOrg && !isHod ? (
         <p className="text-sm text-muted-foreground">
-          Department and organization KPIs are visible to HODs and executives or HR.
+          Your score is private to you and authorised reviewers.
         </p>
       ) : null}
     </div>

@@ -9,8 +9,8 @@ import { WidgetDataTable } from "@/components/dashboards/widget-data-table";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
-import { unwrapList, unwrapOne } from "@/lib/performance-utils";
+import { allPages, apiFetch, apiUrl } from "@/lib/api";
+import { unwrapOne } from "@/lib/performance-utils";
 import { unwrapSavedChart } from "@/lib/dashboard-utils";
 import type { Department } from "@/types/api";
 import type {
@@ -21,17 +21,17 @@ import type {
 } from "@/types/dashboards";
 import { CHART_BUILDER_METRICS } from "@/types/dashboards";
 
-type ListResponse<T> = { data: T[] };
-
 function tableRowsFromQuery(result: ChartQueryResponse | null) {
   if (!result) return [];
   if (result.rows?.length) return result.rows;
   if (result.series?.length) {
     return result.series.map((point) => ({
-      name: point.name,
+      name: point.name ?? point.label,
       value: point.value,
       ...Object.fromEntries(
-        Object.entries(point).filter(([k]) => k !== "name" && k !== "value"),
+        Object.entries(point).filter(
+          ([k]) => !["name", "value", "label"].includes(k),
+        ),
       ),
     }));
   }
@@ -41,7 +41,9 @@ function tableRowsFromQuery(result: ChartQueryResponse | null) {
 export default function ChartBuilderPage() {
   const { user, hasRole } = useAuth();
   const queryClient = useQueryClient();
-  const [metricKey, setMetricKey] = useState(CHART_BUILDER_METRICS[0]?.key ?? "");
+  const [metricKey, setMetricKey] = useState(
+    CHART_BUILDER_METRICS[0]?.key ?? "",
+  );
   const [chartType, setChartType] = useState<ChartVisualType>("bar");
   const [departmentId, setDepartmentId] = useState("");
   const [chartName, setChartName] = useState("");
@@ -52,18 +54,14 @@ export default function ChartBuilderPage() {
 
   const departmentsQuery = useQuery({
     queryKey: ["departments"],
-    queryFn: () => apiFetch<ListResponse<Department>>("/api/v1/departments"),
+    queryFn: () => allPages<Department>("/api/v1/departments"),
     enabled: isAdmin,
   });
 
   const savedQuery = useQuery({
     queryKey: ["saved-charts"],
-    queryFn: async () => {
-      const res = await apiFetch<ListResponse<SavedChart> | SavedChart[]>(
-        "/api/v1/saved-charts",
-      );
-      return unwrapList(res);
-    },
+    queryFn: async ({ signal }) =>
+      (await allPages<SavedChart>("/api/v1/charts", signal)).data,
   });
 
   const runQuery = useMutation({
@@ -75,13 +73,12 @@ export default function ChartBuilderPage() {
 
       const body: ChartQueryRequest = {
         metric_key: metricKey,
-        type: chartType,
+        chart_type: chartType,
         filters: Object.keys(filters).length ? filters : undefined,
       };
-      const res = await apiFetch<{ data: ChartQueryResponse } | ChartQueryResponse>(
-        "/api/v1/charts/query",
-        { method: "POST", body: JSON.stringify(body) },
-      );
+      const res = await apiFetch<
+        { data: ChartQueryResponse } | ChartQueryResponse
+      >("/api/v1/charts/query", { method: "POST", body: JSON.stringify(body) });
       return unwrapOne(res);
     },
     onSuccess: (data) => {
@@ -107,14 +104,14 @@ export default function ChartBuilderPage() {
         metricKey;
 
       const res = await apiFetch<{ data: SavedChart } | SavedChart>(
-        "/api/v1/saved-charts",
+        "/api/v1/charts",
         {
           method: "POST",
           body: JSON.stringify({
-            name,
+            title: name,
             definition: {
-              metric_key: metricKey,
-              type: chartType,
+              measure: metricKey,
+              chart_type: chartType,
               filters: Object.keys(filters).length ? filters : undefined,
               title: name,
             },
@@ -138,6 +135,12 @@ export default function ChartBuilderPage() {
   }
 
   const departments = departmentsQuery.data?.data ?? [];
+  const csv = new URLSearchParams({ metric_key: metricKey });
+  if (departmentId || user?.department_id)
+    csv.set(
+      "filters[department_id]",
+      departmentId || String(user?.department_id),
+    );
 
   return (
     <div className="space-y-6">
@@ -163,7 +166,12 @@ export default function ChartBuilderPage() {
           <select
             className="block h-10 w-full rounded-md border border-border bg-background px-3"
             value={metricKey}
-            onChange={(e) => setMetricKey(e.target.value)}
+            disabled={runQuery.isPending}
+            onChange={(e) => {
+              setMetricKey(e.target.value);
+              setResult(null);
+              saveChart.reset();
+            }}
           >
             {CHART_BUILDER_METRICS.map((m) => (
               <option key={m.key} value={m.key}>
@@ -179,7 +187,12 @@ export default function ChartBuilderPage() {
             <select
               className="block h-10 w-full rounded-md border border-border bg-background px-3"
               value={departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
+              disabled={runQuery.isPending}
+              onChange={(e) => {
+                setDepartmentId(e.target.value);
+                setResult(null);
+                saveChart.reset();
+              }}
             >
               <option value="">My department</option>
               {departments.map((d) => (
@@ -210,8 +223,7 @@ export default function ChartBuilderPage() {
 
       {queryError ? (
         <div className="surface-card p-4 text-sm text-muted-foreground">
-          Chart query failed — metrics API may still be deploying. Try again
-          later.
+          {runQuery.error?.message || "The chart could not load. Try again."}
         </div>
       ) : null}
 
@@ -220,6 +232,12 @@ export default function ChartBuilderPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">Preview</h2>
             <Badge variant="outline">{result.metric_key}</Badge>
+            <a
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+              href={apiUrl(`/api/v1/charts/export.csv?${csv}`)}
+            >
+              Export CSV
+            </a>
             {result.type ? (
               <Badge variant="secondary" className="normal-case">
                 {result.type}
@@ -294,7 +312,7 @@ export default function ChartBuilderPage() {
         ) : null}
         {savedQuery.isError ? (
           <p className="text-sm text-muted-foreground">
-            Saved charts list not available yet.
+            Could not load saved charts. Refresh to try again.
           </p>
         ) : null}
         {(savedQuery.data?.length ?? 0) > 0 ? (
@@ -305,11 +323,29 @@ export default function ChartBuilderPage() {
                 className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
               >
                 <div>
-                  <span className="font-medium">{chart.name}</span>
+                  <span className="font-medium">{chart.title}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {chart.definition.metric_key} · {chart.definition.type}
+                    {chart.definition.measure.replaceAll("_", " ")} ·{" "}
+                    {chart.definition.chart_type}
                   </span>
                 </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={runQuery.isPending}
+                  onClick={() => {
+                    setMetricKey(chart.definition.measure);
+                    setChartType(chart.definition.chart_type);
+                    setDepartmentId(
+                      String(chart.definition.filters?.department_id ?? ""),
+                    );
+                    setResult(null);
+                    saveChart.reset();
+                    window.scrollTo({ top: 0 });
+                  }}
+                >
+                  Load settings
+                </Button>
               </li>
             ))}
           </ul>

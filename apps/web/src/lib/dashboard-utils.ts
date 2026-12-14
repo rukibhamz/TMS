@@ -23,7 +23,15 @@ export function unwrapDashboard(
 export function unwrapDashboardData(
   payload: { data: DashboardDataPayload } | DashboardDataPayload,
 ): DashboardDataPayload {
-  return unwrapOne(payload);
+  const dashboard = unwrapOne(payload);
+  return {
+    ...dashboard,
+    widgets: dashboard.widgets.map(widget => ({
+      ...widget,
+      title: widget.title || widget.metric_key.replaceAll("_", " "),
+      data: widget.metric ?? widget.data,
+    })),
+  };
 }
 
 export function unwrapSavedChart(
@@ -81,7 +89,7 @@ export function tileValueFromWidget(data: WidgetData): number | string | null {
 export function inferSeriesKeys(series: ChartSeriesPoint[]): string[] {
   if (series.length === 0) return [];
   const sample = series[0];
-  return Object.keys(sample).filter((k) => k !== "name" && typeof sample[k] === "number");
+  return Object.keys(sample).filter((k) => k !== "name" && k !== "value" && typeof sample[k] === "number");
 }
 
 export const CHART_TEAL = "hsl(173, 80%, 32%)";

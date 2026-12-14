@@ -21,11 +21,20 @@ class TaskPolicy
             return true;
         }
 
+        return $this->withinScope($user, $task);
+    }
+
+    private function withinScope(User $user, Task $task): bool
+    {
         $task->loadMissing(['assignee', 'programme']);
 
         if ($user->hasRole('hod') && $user->department_id !== null) {
             if ((int) $task->assignee?->department_id === (int) $user->department_id) {
                 return true;
+            }
+
+            if ($task->assignee_id === null && $task->programme_id === null) {
+                return (int) $task->goal?->department_id === (int) $user->department_id;
             }
 
             return $task->programme_id !== null
@@ -51,20 +60,7 @@ class TaskPolicy
             return true;
         }
 
-        $task->loadMissing(['assignee', 'programme']);
-
-        if ($user->hasRole('hod')) {
-            if ($user->department_id !== null
-                && (int) $task->assignee?->department_id === (int) $user->department_id) {
-                return true;
-            }
-
-            return $user->department_id !== null
-                && $task->programme_id !== null
-                && (int) $task->programme?->department_id === (int) $user->department_id;
-        }
-
-        return (int) $task->assignee_id === (int) $user->id;
+        return $this->withinScope($user, $task);
     }
 
     public function delete(User $user, Task $task): bool

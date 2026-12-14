@@ -6,8 +6,7 @@ import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
-import type { Paginated } from "@/types/api";
+import { allPages, apiFetch, ensureCsrfCookie } from "@/lib/api";
 
 type FinanceStep = {
   id: number;
@@ -65,7 +64,7 @@ export default function FinancePage() {
       const params = new URLSearchParams();
       if (statusFilter) params.set("status", statusFilter);
       const qs = params.toString();
-      return apiFetch<Paginated<FinanceRequestItem>>(
+      return allPages<FinanceRequestItem>(
         `/api/v1/finance-requests${qs ? `?${qs}` : ""}`,
       );
     },
@@ -136,7 +135,7 @@ export default function FinancePage() {
     onError: () => setError("Could not upload attachment."),
   });
 
-  const items = listQuery.data?.data ?? [];
+  const items = useMemo(() => listQuery.data?.data ?? [], [listQuery.data]);
 
   const pendingForMe = useMemo(() => {
     if (!canAct) return [];

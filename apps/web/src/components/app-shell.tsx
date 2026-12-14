@@ -31,7 +31,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { FloatingChat } from "@/components/chat/floating-chat";
 import { NotificationsMenu } from "@/components/notifications-menu";
@@ -61,7 +61,7 @@ const workNav: NavItem[] = [
 ];
 
 const performanceNav: NavItem[] = [
-  { href: "/dashboards", label: "Dashboards", icon: PieChart },
+  { href: "/dashboards", label: "Team dashboards", icon: PieChart },
   { href: "/ask", label: "Ask", icon: MessageCircleQuestion, chat: true },
   { href: "/evidence", label: "Evidence", icon: Paperclip },
   { href: "/scorecards", label: "Scorecards", icon: LineChart },
@@ -106,7 +106,7 @@ function NavSection({
 
   return (
     <div className="space-y-1">
-      <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
+      <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/70">
         {title}
       </p>
       {items.map((item) => {
@@ -117,6 +117,7 @@ function NavSection({
           <Link
             key={item.href}
             href={item.href}
+            aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             className={cn(
               "flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150",
@@ -139,6 +140,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [logoutError, setLogoutError] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    closeButton.current?.focus();
+    const trigger = menuButton.current;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    function dismiss() { setOpen(false); }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") dismiss();
+    }
+    desktop.addEventListener("change", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      desktop.removeEventListener("change", dismiss);
+      document.removeEventListener("keydown", escape);
+      trigger?.focus();
+    };
+  }, [open]);
   const isAdmin = hasRole("admin");
   const isHod = hasRole("hod", "admin");
   const canUseChat = hasRole("hod", "executive", "hr", "admin");
@@ -202,18 +223,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           type="button"
           className="fixed inset-0 z-30 bg-foreground/30 lg:hidden"
           aria-label="Close navigation overlay"
+          tabIndex={-1}
           onClick={() => setOpen(false)}
         />
       ) : null}
 
       <aside
+        id="workspace-menu"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[15.5rem] flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:static lg:translate-x-0",
-          open ? "translate-x-0" : "-translate-x-full",
+          "fixed inset-y-0 left-0 z-40 flex h-dvh w-[15.5rem] shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:sticky lg:top-0 lg:visible lg:translate-x-0",
+          open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
         <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
-          <Link href="/dashboard" className="group flex items-center gap-2.5">
+          <Link href="/dashboard" onClick={() => setOpen(false)} className="group flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-accent text-xs font-extrabold tracking-tight text-white">
               TMS
             </span>
@@ -229,12 +252,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="cursor-pointer rounded-md p-1.5 text-sidebar-foreground/70 hover:bg-sidebar-muted lg:hidden"
             onClick={() => setOpen(false)}
             aria-label="Close menu"
+            ref={closeButton}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2 pb-4">
+        <nav aria-label="Workspace" className="flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
           <NavSection
             title="Work"
             items={work}
@@ -271,7 +295,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div inert={open} className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-card/90 px-4 backdrop-blur md:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -279,13 +303,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="cursor-pointer rounded-md p-1.5 text-foreground hover:bg-muted lg:hidden"
               onClick={() => setOpen(true)}
               aria-label="Open menu"
+              ref={menuButton}
+              aria-controls="workspace-menu"
+              aria-expanded={open}
             >
               <Menu className="h-5 w-5" />
             </button>
             <div>
               <p className="text-sm font-semibold tracking-tight">{pageLabel}</p>
               <p className="hidden text-[11px] text-muted-foreground sm:block">
-                {user.department?.name || "Organisation"} · live workspace
+                {user.department?.name || "Organisation"}
               </p>
             </div>
           </div>
@@ -304,9 +331,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Button
               variant="outline"
               size="sm"
+              aria-label="Sign out"
               onClick={async () => {
-                await logout();
-                router.replace("/sign-in");
+                try {
+                  await logout();
+                  router.replace("/sign-in");
+                } catch {
+                  setLogoutError(true);
+                }
               }}
             >
               <LogOut className="h-4 w-4" />
@@ -314,10 +346,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        {logoutError && <p role="alert" className="p-3 text-sm text-destructive">Could not sign out. Check your connection and try again.</p>}
+        <main className="min-w-0 flex-1 p-4 pb-24 md:p-6 md:pb-24">{children}</main>
+        {canUseChat ? <FloatingChat /> : null}
       </div>
-
-      {canUseChat ? <FloatingChat /> : null}
     </div>
   );
 }

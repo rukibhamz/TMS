@@ -5,11 +5,10 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
+import { allPages, apiFetch } from "@/lib/api";
 import type { Department } from "@/types/api";
 import type { RoutineFrequency, RoutineTemplate } from "@/types/routines";
 
-type ListResponse<T> = { data: T[] };
 
 const FREQUENCIES: RoutineFrequency[] = ["daily", "weekly", "monthly"];
 const ROLES = ["staff", "hod", "executive", "hr", "admin"];
@@ -30,13 +29,13 @@ export default function RoutineTemplatesPage() {
   const templatesQuery = useQuery({
     queryKey: ["routine-templates"],
     queryFn: () =>
-      apiFetch<ListResponse<RoutineTemplate>>("/api/v1/routine-templates"),
+      allPages<RoutineTemplate>("/api/v1/routine-templates"),
     enabled: allowed,
   });
 
   const departmentsQuery = useQuery({
     queryKey: ["departments"],
-    queryFn: () => apiFetch<ListResponse<Department>>("/api/v1/departments"),
+    queryFn: () => allPages<Department>("/api/v1/departments"),
     enabled: allowed,
   });
 

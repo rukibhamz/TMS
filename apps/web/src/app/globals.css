@@ -4,18 +4,18 @@
 
 :root {
   /* TMS design system — flat dense dashboard (teal + action orange) */
-  --background: 166 76% 97%;
+  --background: 168 24% 97%;
   --foreground: 175 61% 19%;
   --card: 0 0% 100%;
   --card-foreground: 175 61% 19%;
   --muted: 200 23% 93%;
   --muted-foreground: 215 16% 37%;
   --border: 168 28% 84%;
-  --primary: 173 80% 32%;
+  --primary: 173 80% 24%;
   --primary-foreground: 0 0% 100%;
   --secondary: 172 66% 92%;
   --secondary-foreground: 175 61% 19%;
-  --accent: 21 90% 48%;
+  --accent: 19 90% 37%;
   --accent-foreground: 0 0% 100%;
   --ring: 173 80% 32%;
   --destructive: 0 72% 50%;
@@ -25,7 +25,7 @@
   --sidebar: 175 45% 16%;
   --sidebar-foreground: 166 40% 92%;
   --sidebar-muted: 175 30% 28%;
-  --sidebar-accent: 173 70% 42%;
+  --sidebar-accent: 173 71% 26%;
   --radius: 0.5rem;
   --space-xs: 0.125rem;
   --space-sm: 0.25rem;
@@ -43,7 +43,12 @@
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 4rem;
   }
+
+  button:enabled, select:enabled { cursor: pointer; }
+  body:has(dialog[open]) { overflow: hidden; }
+  input, select, textarea { min-width: 0; max-width: 100%; }
 
   @media (prefers-reduced-motion: reduce) {
     html {

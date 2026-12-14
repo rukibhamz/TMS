@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Goal;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
 
-/** @mixin \App\Models\Goal */
+/** @mixin Goal */
 class GoalResource extends JsonResource
 {
     /**
@@ -19,6 +20,7 @@ class GoalResource extends JsonResource
             'level' => $this->level,
             'parent_goal_id' => $this->parent_goal_id,
             'period_id' => $this->period_id,
+            'period_closed' => $this->whenLoaded('period', fn () => $this->period->isClosed()),
             'department_id' => $this->department_id,
             'owner_user_id' => $this->owner_user_id,
             'title' => $this->title,

@@ -5,6 +5,7 @@ export interface Goal {
   level: GoalLevel;
   parent_goal_id: number | null;
   period_id: number;
+  period_closed?: boolean;
   department_id: number | null;
   owner_user_id: number;
   title: string;
@@ -40,6 +41,9 @@ export interface Task {
   owner_role: string | null;
   bucket_id: number | null;
   assignee_id: number | null;
+  assignee_name?: string | null;
+  can_update?: boolean;
+  can_extend?: boolean;
   created_by: number;
   title: string;
   description: string | null;

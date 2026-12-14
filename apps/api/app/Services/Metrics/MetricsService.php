@@ -5,6 +5,7 @@ namespace App\Services\Metrics;
 use App\Models\Commitment;
 use App\Models\Department;
 use App\Models\Evidence;
+use App\Models\Goal;
 use App\Models\KpiSnapshot;
 use App\Models\Period;
 use App\Models\Programme;
@@ -14,10 +15,12 @@ use App\Models\RoutineCheck;
 use App\Models\ScorecardEntry;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Goals\GoalProgressService;
 use App\Services\Kpi\KpiService;
 use App\Services\Programmes\ReadinessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 class MetricsService
@@ -25,7 +28,46 @@ class MetricsService
     public function __construct(
         private readonly ReadinessService $readinessService,
         private readonly KpiService $kpiService,
+        private readonly GoalProgressService $goalProgress,
     ) {}
+
+    /**
+     * Apply the same user scope to interactive charts, exports and saved widgets.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function queryFor(User $actor, string $metricKey, array $filters): array
+    {
+        if (! $actor->hasAnyRole(['admin', 'hr', 'executive'])) {
+            abort_if($metricKey === 'kpi_organization', 403);
+            $department = $actor->department_id;
+            $manager = $actor->hasRole('hod') && $department !== null;
+            abort_if($metricKey === 'kpi_department' && ! $manager, 403);
+            $personal = in_array($metricKey, [
+                'tasks_by_status', 'tasks_on_time_trend', 'overdue_tasks', 'evidence_by_status',
+                'scorecard_weekly_trend', 'kpi_user', 'goal_progress',
+            ], true);
+
+            abort_if(isset($filters['department_id']) && (int) $filters['department_id'] !== $department, 403);
+            abort_if(! $personal && $department === null, 403);
+            if (isset($filters['user_id']) && (int) $filters['user_id'] !== $actor->id) {
+                abort_unless($manager && User::query()->whereKey((int) $filters['user_id'])
+                    ->where('department_id', $department)->exists(), 403);
+            }
+            if (isset($filters['programme_id'])) {
+                abort_unless($department && Programme::query()->whereKey((int) $filters['programme_id'])
+                    ->where('department_id', $department)->exists(), 403);
+            }
+            if ($manager || ! $personal) {
+                $filters['department_id'] = $department;
+            } else {
+                $filters['user_id'] = $actor->id;
+            }
+        }
+
+        return $this->query($metricKey, $filters);
+    }
 
     /**
      * @param  array<string, mixed>  $filters
@@ -45,6 +87,7 @@ class MetricsService
             'programme_readiness_table' => $this->programmeReadinessTable($filters, $asOf),
             'operating_discipline' => $this->operatingDiscipline($filters, $asOf),
             'tasks_by_status' => $this->tasksByStatus($filters, $asOf),
+            'goal_progress' => $this->goalsByLevel($filters),
             'tasks_on_time_trend' => $this->tasksOnTimeTrend($filters, $asOf),
             'evidence_by_status' => $this->evidenceByStatus($filters, $asOf),
             'risks_by_rating' => $this->risksByRating($filters, $asOf),
@@ -278,6 +321,32 @@ class MetricsService
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
+    private function goalsByLevel(array $filters): array
+    {
+        $query = Goal::query()->where('status', Goal::STATUS_ACTIVE)->with('children');
+        foreach (['department_id', 'period_id', 'user_id'] as $key) {
+            if (isset($filters[$key])) {
+                $query->where($key === 'user_id' ? 'owner_user_id' : $key, (int) $filters[$key]);
+            }
+        }
+        $series = [];
+        foreach ($query->get()->groupBy('level') as $level => $goals) {
+            $total = '0';
+            $weights = '0';
+            foreach ($goals as $goal) {
+                $weight = (string) ($goal->weight ?? 1);
+                $total = bcadd($total, bcmul($this->goalProgress->progressFor($goal), $weight, 8), 8);
+                $weights = bcadd($weights, $weight, 4);
+            }
+            $series[] = [
+                'label' => $level,
+                'value' => bccomp($weights, '0', 4) > 0 ? bcdiv(bcmul($total, '100', 8), $weights, 2) : '0.00',
+            ];
+        }
+
+        return ['type' => 'series', 'series' => $series];
+    }
+
     private function tasksByStatus(array $filters, Carbon $asOf): array
     {
         $statuses = [
@@ -572,11 +641,11 @@ class MetricsService
     private function overdueTasks(array $filters, Carbon $asOf): array
     {
         $tasks = $this->scopedTasksQuery($filters)
-            ->whereIn('status', [Task::STATUS_NOT_STARTED, Task::STATUS_IN_PROGRESS, Task::STATUS_BLOCKED])
+            ->whereIn('status', [Task::STATUS_NOT_STARTED, Task::STATUS_IN_PROGRESS, Task::STATUS_BLOCKED, Task::STATUS_TO_VERIFY])
             ->whereNotNull('due_date')
             ->whereDate('due_date', '<', $asOf->toDateString())
             ->orderBy('due_date')
-            ->limit(50)
+            ->orderBy('id')
             ->get(['id', 'title', 'status', 'due_date', 'assignee_id', 'programme_id']);
 
         $rows = [];
@@ -619,7 +688,7 @@ class MetricsService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return \Illuminate\Support\Collection<int, Programme>
+     * @return Collection<int, Programme>
      */
     private function scopedProgrammes(array $filters)
     {

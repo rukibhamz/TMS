@@ -15,14 +15,19 @@ Start with [`docs/00-overview.md`](docs/00-overview.md). Decisions: [`docs/decis
 /.cursor/rules
 ```
 
-## Local setup (Phase 1)
+See the [build review and issue register](docs/build-review.md) for the comparison with Asana, Jira, Confluence and Planner, fixes, and remaining release checks.
+
+## Local setup
+
+Use PHP 8.3 or later with Composer, BCMath, GD, ZIP, mbstring and the PDO driver for your database. CI uses Node.js 22.
 
 ### 1. API
 
 ```bash
 cd apps/api
+composer install
 cp .env.example .env   # if needed
-php artisan key:generate
+php artisan key:generate  # fresh installs only
 ```
 
 Fill Azure values in `apps/api/.env`:
@@ -57,7 +62,7 @@ npm run dev
 
 App: http://localhost:3000 → Sign in with Microsoft.
 
-Without Entra credentials locally, set `ALLOW_LOCAL_LOGIN=true` in `apps/api/.env` and `NEXT_PUBLIC_ALLOW_LOCAL_LOGIN=true` in `apps/web/.env.local`, then use the **admin / hod / staff** buttons on the sign-in page (`APP_ENV=local` only).
+Without Entra credentials locally, set `ALLOW_LOCAL_LOGIN=true` in `apps/api/.env` and `NEXT_PUBLIC_ALLOW_LOCAL_LOGIN=true` in `apps/web/.env.local`, then use the **admin / hod / staff / finance** buttons on the sign-in page (`APP_ENV=local` only).
 
 ### 3. Entra redirect URI
 
@@ -66,11 +71,12 @@ Register Web redirect: `http://localhost:8000/auth/microsoft/callback`
 ## Tests / CI
 
 ```bash
-cd apps/api && php artisan test
-cd apps/web && npx tsc --noEmit && npm run lint
+(cd apps/api && php artisan test)
+(cd apps/web && npx tsc --noEmit && npm run lint && npm run build)
+(cd apps/web && npx playwright install chromium && npm run test:ui)
 ```
 
-GitHub Actions: `.github/workflows/ci.yml`
+Run these Bash commands from the repository root. Playwright starts the production web build on port 3179 and uses simulated API responses. See [CI](.github/workflows/ci.yml) for the clean install steps.
 
 ## Current status
 
@@ -80,7 +86,9 @@ GitHub Actions: `.github/workflows/ci.yml`
 - **Phase 3:** Programmes, templates, readiness/RAG, registers, CSV/XLSX import  
 - **Phase 4:** Evidence (local/SharePoint driver), scorecards, appraisals, KPI snapshots  
 - **Phase 5:** Shared metrics layer, operational dashboards, chart query/builder (Recharts), CSV export  
-- **Phase 6:** Performance chatbot (tool layer + Ask UI); Claude when keyed, local heuristic otherwise  
+- **Phase 6** includes Ask, permission-scoped tools and configurable providers with a local fallback.
+- **Phase 7** includes the assignments queue, permission tests and chat evaluation fixtures. [Staging acceptance and recovery checks](docs/ops/phase-7-uat-checklist.md) remain open.
+- **Phase 8** includes finance requests, attachments, approvals and notifications at `/finance`.
 
 ### Phase 2 UI
 `/goals`, `/tasks`, `/schedule`, `/approvals` · notifications bell in the top bar
@@ -111,4 +119,4 @@ php artisan kpi:snapshot-period
 
 ## Build order
 
-Phases 0–8 in `docs/00-overview.md`. Next up: hardening and launch (Phase 7). Set `ANTHROPIC_API_KEY` for live Claude tool-calling.
+Use the [original plan](docs/00-overview.md) with the [decision log](docs/decisions.md) for later scope changes. Configure Microsoft and the approved chat provider in Admin → Integrations.

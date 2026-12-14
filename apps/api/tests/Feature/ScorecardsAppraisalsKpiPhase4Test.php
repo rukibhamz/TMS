@@ -156,6 +156,11 @@ class ScorecardsAppraisalsKpiPhase4Test extends TestCase
             ->first();
 
         $this->assertNotNull($snapshot);
+        $this->assertSame('48.00', (string) $snapshot->score);
+        $this->postJson('/api/v1/kpi/snapshots/run', [
+            'period_id' => $period->id,
+            'force' => true,
+        ])->assertForbidden();
         $computedAt = $snapshot->computed_at;
 
         $this->postJson('/api/v1/kpi/snapshots/run', [

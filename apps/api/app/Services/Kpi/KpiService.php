@@ -123,7 +123,7 @@ class KpiService
         $details = [];
         foreach ($departments as $department) {
             $snapshot = $this->computeDepartmentSnapshot($department, $period);
-            $headcount = max(1, (int) ($snapshot['metrics']['staff_count'] ?? 0));
+            $headcount = (int) ($snapshot['metrics']['staff_count'] ?? 0);
             $sum += (float) $snapshot['score'];
             $details[] = [
                 'department_id' => $department->id,
@@ -141,6 +141,20 @@ class KpiService
     }
 
     public function storeSnapshot(
+        string $entityType,
+        int $entityId,
+        Period $period,
+        bool $force = false,
+    ): KpiSnapshot {
+        $snapshot = $this->readSnapshot($entityType, $entityId, $period, $force);
+        if (! $snapshot->exists || $snapshot->isDirty()) {
+            $snapshot->save();
+        }
+
+        return $snapshot;
+    }
+
+    public function readSnapshot(
         string $entityType,
         int $entityId,
         Period $period,
@@ -175,19 +189,13 @@ class KpiService
             'computed_at' => Carbon::now(),
         ];
 
-        if ($existing !== null) {
-            $existing->fill($payload);
-            $existing->save();
-
-            return $existing;
-        }
-
-        return KpiSnapshot::query()->create([
+        $snapshot = $existing ?? new KpiSnapshot([
             'entity_type' => $entityType,
             'entity_id' => $entityId,
             'period_id' => $period->id,
-            ...$payload,
         ]);
+
+        return $snapshot->fill($payload);
     }
 
     /**

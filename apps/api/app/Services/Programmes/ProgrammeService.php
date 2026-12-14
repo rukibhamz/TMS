@@ -8,12 +8,15 @@ use App\Models\Task;
 use App\Models\TaskEvent;
 use App\Models\TemplateItem;
 use App\Models\User;
+use App\Services\Schedule\ScheduleService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class ProgrammeService
 {
+    public function __construct(private readonly ScheduleService $scheduleService) {}
+
     /**
      * @param  array<string, mixed>  $attributes
      */
@@ -165,6 +168,9 @@ class ProgrammeService
             $task->baseline_due_date = $newDue;
             $task->due_date = $newDue;
             $task->save();
+            if ($task->assignee_id !== null && $task->start_date === null) {
+                $this->scheduleService->syncTaskAssignment($task);
+            }
 
             TaskEvent::query()->create([
                 'task_id' => $task->id,
@@ -193,7 +199,7 @@ class ProgrammeService
      */
     private function normalizeDateStatus(array $attributes, ?Programme $existing = null): array
     {
-        $start = $attributes['start_date'] ?? $existing?->start_date;
+        $start = array_key_exists('start_date', $attributes) ? $attributes['start_date'] : $existing?->start_date;
 
         if ($start instanceof Carbon) {
             $hasStart = true;

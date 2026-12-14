@@ -40,7 +40,7 @@ class KpiSnapshotPolicy
 
     public function viewOrganization(User $user): bool
     {
-        return $user->hasAnyRole(['admin', 'hr', 'executive', 'hod']);
+        return $user->hasAnyRole(['admin', 'hr', 'executive']);
     }
 
     public function runSnapshots(User $user): bool

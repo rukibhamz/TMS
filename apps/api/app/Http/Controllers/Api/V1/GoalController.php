@@ -23,7 +23,7 @@ class GoalController extends Controller
         $this->authorize('viewAny', Goal::class);
 
         $user = $request->user();
-        $query = Goal::query()->orderByDesc('id');
+        $query = Goal::query()->with('period')->orderByDesc('id');
 
         if ($request->filled('period_id')) {
             $query->where('period_id', $request->integer('period_id'));
@@ -37,12 +37,12 @@ class GoalController extends Controller
             $query->where('department_id', $request->integer('department_id'));
         }
 
-        if ($user->hasRole('hod') && ! $user->hasAnyRole(['admin', 'executive', 'hr'])) {
+        if ($user->hasRole('hod') && $user->department_id !== null && ! $user->hasAnyRole(['admin', 'executive', 'hr'])) {
             $query->where(function ($inner) use ($user): void {
                 $inner->where('department_id', $user->department_id)
-                    ->orWhere('owner_user_id', $user->id);
+                    ->orWhere(fn ($q) => $q->whereNull('department_id')->where('level', Goal::LEVEL_ORGANIZATION));
             });
-        } elseif ($user->hasRole('staff') && ! $user->hasRole('admin')) {
+        } elseif (! $user->hasAnyRole(['admin', 'executive', 'hr'])) {
             $query->where('owner_user_id', $user->id);
         }
 

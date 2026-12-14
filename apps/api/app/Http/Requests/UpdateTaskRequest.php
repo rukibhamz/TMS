@@ -5,9 +5,12 @@ namespace App\Http\Requests;
 use App\Models\Task;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateTaskRequest extends FormRequest
 {
+    use Concerns\ValidatesTaskAssignment;
+
     public function authorize(): bool
     {
         return true;
@@ -35,7 +38,7 @@ class UpdateTaskRequest extends FormRequest
                 Task::STATUS_N_A,
             ])],
             'start_date' => ['nullable', 'date'],
-            'estimated_hours' => ['nullable', 'numeric'],
+            'estimated_hours' => ['nullable', 'numeric', 'min:0'],
             'assignee_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
             'bucket_id' => ['sometimes', 'nullable', 'integer', 'exists:task_buckets,id'],
             'due_date' => ['prohibited'],
@@ -43,12 +46,18 @@ class UpdateTaskRequest extends FormRequest
         ];
     }
 
-    public function withValidator(\Illuminate\Validation\Validator $validator): void
+    public function withValidator(Validator $validator): void
     {
-        $validator->after(function (\Illuminate\Validation\Validator $validator): void {
+        $validator->after(function (Validator $validator): void {
             $user = $this->user();
             if ($user === null) {
                 return;
+            }
+            $this->validateAssignment($validator);
+            $task = $this->route('task');
+            if ($this->filled('start_date') && ! $validator->errors()->any()
+                && $task->due_date && $this->date('start_date')->gt($task->due_date)) {
+                $validator->errors()->add('start_date', 'Start date must be on or before the due date.');
             }
 
             if ($this->exists('assignee_id') && ! $user->hasAnyRole(['admin', 'hod'])) {

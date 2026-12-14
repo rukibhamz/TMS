@@ -1,3 +1,5 @@
+import { localDay } from "@/lib/work-dates";
+
 /** Friday date (YYYY-MM-DD) for the week containing `ref`. */
 export function weekEndingFriday(ref: Date = new Date()): string {
   const d = new Date(ref);
@@ -5,7 +7,7 @@ export function weekEndingFriday(ref: Date = new Date()): string {
   const day = d.getDay();
   const offset = day === 0 ? -2 : day === 6 ? -1 : 5 - day;
   d.setDate(d.getDate() + offset);
-  return d.toISOString().slice(0, 10);
+  return localDay(d);
 }
 
 export function formatAttachableLabel(type: string): string {

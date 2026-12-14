@@ -1,223 +1,284 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import Link from "next/link";
+import { FormEvent, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api";
+import { openTask, scheduleQuery, taskQuery } from "@/lib/tasks";
+import { localDay, monday, shiftDay, shortDay } from "@/lib/work-dates";
 import type { ScheduleItem } from "@/types/work";
 
-type ListResponse<T> = { data: T[] };
-
-function mondayOf(date: Date): string {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  return d.toISOString().slice(0, 10);
-}
-
 export default function SchedulePage() {
-  const queryClient = useQueryClient();
-  const [weekStart, setWeekStart] = useState(mondayOf(new Date()));
-  const [form, setForm] = useState({
-    date: weekStart,
-    start_time: "09:00",
-    end_time: "10:00",
-    description: "",
-  });
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const today = localDay();
+  const [week, setWeek] = useState(monday(today));
+  const [day, setDay] = useState(today);
+  const [feedback, setFeedback] = useState("");
+  const items = useQuery(scheduleQuery(user?.id, week));
+  const tasks = useQuery(taskQuery);
+  const days = Array.from({ length: 7 }, (_, i) => shiftDay(week, i));
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["schedule-items"] });
 
-  const itemsQuery = useQuery({
-    queryKey: ["schedule-items"],
-    queryFn: () => apiFetch<ListResponse<ScheduleItem>>("/api/v1/schedule-items"),
-  });
+  function changeWeek(date: string) {
+    if (!date) return;
+    setWeek(monday(date));
+    setDay(date);
+    setFeedback("");
+  }
 
-  const generateWeek = useMutation({
+  const generate = useMutation({
     mutationFn: () =>
-      apiFetch("/api/v1/schedule-items/generate-week", {
-        method: "POST",
-        body: JSON.stringify({ week_start: weekStart }),
-      }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["schedule-items"] }),
+      apiFetch<{ data: ScheduleItem[] }>(
+        "/api/v1/schedule-items/generate-week",
+        {
+          method: "POST",
+          body: JSON.stringify({ week_start: week }),
+        },
+      ),
+    onSuccess: ({ data }) => {
+      setFeedback(
+        data.length
+          ? "Template applied."
+          : "No template blocks are set up for your role.",
+      );
+      return refresh();
+    },
   });
-
-  const createItem = useMutation({
+  const create = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       apiFetch("/api/v1/schedule-items", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      setForm((f) => ({ ...f, description: "" }));
-      queryClient.invalidateQueries({ queryKey: ["schedule-items"] });
-    },
+    onSuccess: refresh,
   });
-
-  const markDone = useMutation({
-    mutationFn: (id: number) =>
-      apiFetch(`/api/v1/schedule-items/${id}`, {
+  const update = useMutation({
+    mutationFn: (item: ScheduleItem) =>
+      apiFetch(`/api/v1/schedule-items/${item.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: "done" }),
+        body: JSON.stringify({
+          status: item.status === "planned" ? "done" : "planned",
+        }),
       }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["schedule-items"] }),
+    onSuccess: refresh,
   });
 
-  const weekDates = useMemo(() => {
-    const start = new Date(`${weekStart}T00:00:00`);
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      return d.toISOString().slice(0, 10);
-    });
-  }, [weekStart]);
-
-  const items = (itemsQuery.data?.data ?? []).filter((item) =>
-    weekDates.includes(item.date),
-  );
-
-  function onSubmit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    createItem.mutate({
-      date: form.date,
-      start_time: form.start_time.slice(0, 5),
-      end_time: form.end_time.slice(0, 5),
-      description: form.description || null,
-      status: "planned",
-    });
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    const task = tasks.data?.data.find((t) => t.id === Number(values.task_id));
+    setFeedback("");
+    create.mutate(
+      {
+        ...values,
+        date: day,
+        task_id: task?.id ?? null,
+        description: String(values.description).trim() || task?.title || null,
+        status: "planned",
+      },
+      {
+        onSuccess: () => {
+          form.reset();
+          setFeedback("Block added.");
+        },
+      },
+    );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
-          <p className="text-sm text-muted-foreground">
-            Plan the week, generate from your role template, mark blocks done.
+          <h1 className="page-title">My schedule</h1>
+          <p className="page-subtitle">
+            {shortDay(week)} – {shortDay(days[6])}
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="space-y-1 text-sm">
-            <span className="text-muted-foreground">Week starting</span>
-            <input
-              type="date"
-              className="block h-10 rounded-md border border-border bg-background px-3"
-              value={weekStart}
-              onChange={(e) => setWeekStart(mondayOf(new Date(e.target.value)))}
-            />
-          </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Previous week"
+            onClick={() => changeWeek(shiftDay(week, -7))}
+          >
+            <ChevronLeft size={16} />
+          </Button>
+          <Button variant="outline" onClick={() => changeWeek(today)}>
+            Today
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Next week"
+            onClick={() => changeWeek(shiftDay(week, 7))}
+          >
+            <ChevronRight size={16} />
+          </Button>
           <Button
             variant="secondary"
-            onClick={() => generateWeek.mutate()}
-            disabled={generateWeek.isPending}
+            disabled={generate.isPending}
+            onClick={() => generate.mutate()}
           >
             Generate from template
           </Button>
         </div>
-      </div>
-
+      </header>
       <form
-        onSubmit={onSubmit}
-        className="grid gap-3 rounded-lg border border-border bg-card p-4 md:grid-cols-4"
+        onSubmit={submit}
+        className="surface-card grid gap-3 p-4 sm:grid-cols-3 xl:grid-cols-6"
       >
-        <label className="space-y-1 text-sm">
-          <span className="text-muted-foreground">Date</span>
+        <label className="min-w-0">
+          <span className="field-label">Date</span>
           <input
+            className="field-input"
             type="date"
-            className="block h-10 w-full rounded-md border border-border bg-background px-3"
-            value={form.date}
-            onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
             required
+            value={day}
+            onChange={(e) => changeWeek(e.target.value)}
           />
         </label>
-        <label className="space-y-1 text-sm">
-          <span className="text-muted-foreground">Start</span>
+        <label>
+          <span className="field-label">Start</span>
           <input
+            className="field-input"
+            name="start_time"
             type="time"
-            className="block h-10 w-full rounded-md border border-border bg-background px-3"
-            value={form.start_time}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, start_time: e.target.value }))
-            }
+            defaultValue="09:00"
             required
           />
         </label>
-        <label className="space-y-1 text-sm">
-          <span className="text-muted-foreground">End</span>
+        <label>
+          <span className="field-label">End</span>
           <input
+            className="field-input"
+            name="end_time"
             type="time"
-            className="block h-10 w-full rounded-md border border-border bg-background px-3"
-            value={form.end_time}
-            onChange={(e) => setForm((f) => ({ ...f, end_time: e.target.value }))}
+            defaultValue="10:00"
             required
           />
         </label>
-        <label className="space-y-1 text-sm md:col-span-3">
-          <span className="text-muted-foreground">Description</span>
+        <label className="min-w-0 sm:col-span-3">
+          <span className="field-label">Linked task</span>
+          <select className="field-input" name="task_id" defaultValue="">
+            <option value="">No linked task</option>
+            {tasks.data?.data
+              .filter((t) => t.assignee_id === user?.id && openTask(t))
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="sm:col-span-2 xl:col-span-3">
+          <span className="field-label">Activity</span>
           <input
-            className="block h-10 w-full rounded-md border border-border bg-background px-3"
-            value={form.description}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, description: e.target.value }))
-            }
+            name="description"
+            className="field-input"
+            placeholder="What are you working on?"
+            maxLength={255}
           />
         </label>
-        <div className="flex items-end">
-          <Button type="submit" disabled={createItem.isPending}>
-            Add block
-          </Button>
-        </div>
+        <label className="xl:col-span-2">
+          <span className="field-label">Notes</span>
+          <input className="field-input" name="notes" />
+        </label>
+        <Button
+          className="self-end"
+          variant="accent"
+          type="submit"
+          disabled={create.isPending}
+        >
+          <Plus size={16} />
+          Add block
+        </Button>
       </form>
-
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {weekDates.map((date) => {
-          const dayItems = items.filter((i) => i.date === date);
-          return (
-            <section
-              key={date}
-              className="rounded-lg border border-border bg-card p-3"
-            >
-              <h2 className="mb-2 text-sm font-medium">{date}</h2>
-              <ul className="space-y-2">
-                {dayItems.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start justify-between gap-2 rounded-md border border-border px-2 py-2 text-sm"
-                  >
-                    <div>
-                      <div className="font-medium">
-                        {String(item.start_time).slice(0, 5)}–
-                        {String(item.end_time).slice(0, 5)}
+      {feedback && (
+        <p role="status" className="text-sm">
+          {feedback}
+        </p>
+      )}
+      {[items, tasks, generate, create, update].map(
+        (result, i) =>
+          result.error && (
+            <p key={i} role="alert" className="text-sm text-destructive">
+              {result.error.message}
+            </p>
+          ),
+      )}
+      {items.isLoading && <p role="status">Loading week…</p>}
+      {items.data && (
+        <div className="surface-card divide-y">
+          {days.map((date, index) => {
+            const blocks = items.data.data.filter((item) => item.date === date);
+            return (
+              <section
+                key={date}
+                className={`grid gap-2 p-4 sm:grid-cols-[9rem_1fr] ${date === today ? "bg-secondary/40" : ""}`}
+              >
+                <h2 className="text-sm font-semibold">
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][index]} ·{" "}
+                  {shortDay(date)}
+                  {date === today && (
+                    <span className="block text-xs text-primary">Today</span>
+                  )}
+                </h2>
+                <div className="min-w-0 space-y-3">
+                  {!blocks.length && (
+                    <p className="text-sm text-muted-foreground">
+                      No blocks planned
+                    </p>
+                  )}
+                  {blocks.map((item) => (
+                    <div
+                      className="flex flex-wrap items-start gap-3 text-sm"
+                      key={item.id}
+                    >
+                      <span className="tabular-nums text-muted-foreground">
+                        {item.start_time.slice(0, 5)}–
+                        {item.end_time.slice(0, 5)}
+                      </span>
+                      <div className="min-w-0 flex-1 basis-32 [overflow-wrap:anywhere]">
+                        {item.task_id ? (
+                          <Link
+                            className="font-medium text-primary hover:underline"
+                            href={`/tasks?task=${item.task_id}`}
+                          >
+                            {item.description || "Open task"}
+                          </Link>
+                        ) : (
+                          item.description || "Work block"
+                        )}
+                        {item.notes && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {item.notes}
+                          </p>
+                        )}
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        {item.description || "No description"} · {item.status}
-                        {item.task_id ? " · linked task" : ""}
-                      </div>
-                      {item.notes?.includes("Auto-added") ? (
-                        <div className="mt-0.5 text-[11px] text-primary">
-                          From assigned task
-                        </div>
-                      ) : null}
-                    </div>
-                    {item.status !== "done" && (
                       <Button
+                        variant={
+                          item.status === "done" ? "secondary" : "outline"
+                        }
                         size="sm"
-                        variant="outline"
-                        onClick={() => markDone.mutate(item.id)}
+                        disabled={update.isPending}
+                        onClick={() => update.mutate(item)}
                       >
-                        Done
+                        {item.status === "done" ? "Done · Undo" : "Mark done"}
                       </Button>
-                    )}
-                  </li>
-                ))}
-                {dayItems.length === 0 && (
-                  <li className="text-xs text-muted-foreground">No blocks</li>
-                )}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

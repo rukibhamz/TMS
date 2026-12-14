@@ -21,7 +21,7 @@ import {
 import type { ChartSeriesPoint, ChartVisualType } from "@/types/dashboards";
 
 export function MetricChart({
-  series,
+  series: points,
   type = "bar",
   className,
   height = 280,
@@ -31,6 +31,11 @@ export function MetricChart({
   className?: string;
   height?: number;
 }) {
+  const series = points.map(point => ({
+    ...point,
+    name: String(point.name ?? point.label ?? "").replaceAll("_", " "),
+    value: Number(point.value ?? 0),
+  }));
   if (!series.length) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -40,6 +45,7 @@ export function MetricChart({
   }
 
   const extraKeys = inferSeriesKeys(series);
+  const integers = series.every(point => Number.isInteger(point.value));
   const valueKey = extraKeys.length > 0 ? null : "value";
 
   return (
@@ -54,7 +60,7 @@ export function MetricChart({
               tickLine={false}
               axisLine={false}
             />
-            <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+            <YAxis allowDecimals={!integers} width={44} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
             <Tooltip
               contentStyle={{
                 borderRadius: 8,
@@ -95,7 +101,7 @@ export function MetricChart({
               tickLine={false}
               axisLine={false}
             />
-            <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+            <YAxis allowDecimals={!integers} width={44} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
             <Tooltip
               contentStyle={{
                 borderRadius: 8,
@@ -119,6 +125,7 @@ export function MetricChart({
               <Bar
                 dataKey={valueKey ?? "value"}
                 fill={CHART_TEAL}
+                maxBarSize={56}
                 radius={[4, 4, 0, 0]}
               />
             )}

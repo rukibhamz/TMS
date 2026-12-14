@@ -8,15 +8,19 @@ use App\Models\ProgrammeTemplate;
 use App\Models\Task;
 use App\Models\TaskEvent;
 use App\Models\User;
+use App\Services\Tasks\TaskService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use RuntimeException;
 
 class ImportService
 {
+    public function __construct(private readonly TaskService $tasks) {}
+
     /**
      * Default logical field keys mapped to spreadsheet column headers.
      *
@@ -45,7 +49,7 @@ class ImportService
             throw new InvalidArgumentException('Only CSV or XLSX imports are supported.');
         }
 
-        if ($extension === 'xlsx' && ! class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+        if ($extension === 'xlsx' && ! class_exists(IOFactory::class)) {
             throw new InvalidArgumentException(
                 'XLSX imports require PhpSpreadsheet; upload CSV instead until the package is installed.',
             );
@@ -147,12 +151,14 @@ class ImportService
                 }
 
                 $dueDate = $this->parseDate($mapped['due_date'] ?? null);
-                if ($dueDate === null && isset($mapped['offset_days']) && $programme->start_date !== null) {
+                if ($dueDate === null && is_numeric($mapped['offset_days'] ?? null) && $programme->start_date !== null) {
                     $dueDate = $programme->start_date->copy()->addDays((int) $mapped['offset_days']);
                 }
 
                 if ($dueDate === null) {
-                    $dueDate = Carbon::now()->startOfDay();
+                    $skipped++;
+
+                    continue;
                 }
 
                 $status = $this->normalizeStatus($mapped['status'] ?? null);
@@ -197,14 +203,16 @@ class ImportService
 
                     $created++;
                 } else {
-                    $existing->fill([
+                    if ($actor->cannot('update', $existing)) {
+                        $skipped++;
+
+                        continue;
+                    }
+                    $this->tasks->update($existing, [
                         'title' => $payload['title'],
                         'area_key' => $payload['area_key'],
                         'owner_role' => $payload['owner_role'],
-                        'status' => $status,
-                        'due_date' => $dueDate,
-                    ]);
-                    $existing->save();
+                    ], $actor);
                     $updated++;
                 }
             }
@@ -262,8 +270,9 @@ class ImportService
         }
 
         $name = $options['programme_name'] ?? null;
-        if (blank($name) && is_array($importJob->mapping)) {
-            $name = $importJob->mapping['programme_name'] ?? null;
+        if (blank($name)) {
+            $names = collect($importJob->report['rows'] ?? [])->pluck('data.programme_name')->filter()->unique();
+            $name = $names->count() === 1 ? $names->first() : null;
         }
 
         if (blank($name)) {
@@ -321,11 +330,11 @@ class ImportService
         try {
             $lineIndex = 0;
 
-            while (($line = fgets($handle)) !== false) {
-                $cells = str_getcsv($line);
+            while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
 
                 if ($lineIndex === 0) {
                     $headers = array_map(fn ($value): string => trim((string) $value), $cells);
+                    $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', $headers[0]);
                     $lineIndex++;
 
                     continue;
@@ -349,13 +358,13 @@ class ImportService
      */
     private function parseXlsx(string $fullPath): array
     {
-        if (! class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+        if (! class_exists(IOFactory::class)) {
             throw new InvalidArgumentException(
                 'XLSX imports require PhpSpreadsheet; upload CSV instead until the package is installed.',
             );
         }
 
-        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($fullPath);
+        $spreadsheet = IOFactory::load($fullPath);
         $sheet = $spreadsheet->getActiveSheet();
         $matrix = $sheet->toArray(null, true, true, false);
 
@@ -431,9 +440,16 @@ class ImportService
         }
 
         $due = $this->parseDate($mapped['due_date'] ?? null);
+        if ($due === null && ! is_numeric($mapped['offset_days'] ?? null)) {
+            $problems[] = [
+                'row' => $rowNumber,
+                'code' => 'missing_due_date',
+                'message' => 'Missing or invalid due date. This row will be skipped.',
+            ];
+        }
         if ($due !== null && $due->lt(Carbon::now()->startOfDay())) {
             $status = $this->normalizeStatus($mapped['status'] ?? null);
-            if ($status !== Task::STATUS_DONE) {
+            if (! in_array($status, [Task::STATUS_DONE, Task::STATUS_N_A], true)) {
                 $problems[] = [
                     'row' => $rowNumber,
                     'code' => 'past_due_to_verify',
@@ -478,11 +494,14 @@ class ImportService
             return null;
         }
 
-        try {
-            return Carbon::parse($value)->startOfDay();
-        } catch (\Throwable) {
+        // Do not let the date parser roll an impossible date forward or invent missing parts.
+        $parts = date_parse($value);
+        if ($parts['error_count'] || $parts['warning_count'] || isset($parts['relative'])
+            || ! $parts['year'] || ! $parts['month'] || ! $parts['day']) {
             return null;
         }
+
+        return Carbon::createMidnightDate($parts['year'], $parts['month'], $parts['day']);
     }
 
     /**

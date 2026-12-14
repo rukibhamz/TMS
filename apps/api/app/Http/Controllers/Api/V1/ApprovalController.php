@@ -19,10 +19,12 @@ class ApprovalController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', ExtensionRequest::class);
         $user = $request->user();
 
         $query = ExtensionRequest::query()
             ->with(['task.assignee', 'workflowInstance.steps'])
+            ->whereHas('task')
             ->where('status', ExtensionRequest::STATUS_PENDING);
 
         if (! $user->hasRole('admin')) {

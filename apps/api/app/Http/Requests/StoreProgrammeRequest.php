@@ -21,7 +21,7 @@ class StoreProgrammeRequest extends FormRequest
     {
         return [
             'department_id' => ['required', 'integer', 'exists:departments,id'],
-            'template_id' => ['nullable', 'integer', 'exists:programme_templates,id'],
+            'template_id' => ['nullable', 'integer', Rule::exists('programme_templates', 'id')->where('department_id', $this->integer('department_id'))->whereNull('deleted_at')],
             'type' => ['sometimes', 'string', Rule::in([
                 ProgrammeTemplate::TYPE_EVENT,
                 ProgrammeTemplate::TYPE_CAMPAIGN,

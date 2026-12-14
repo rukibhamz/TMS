@@ -39,6 +39,9 @@ class ProgrammeTemplateController extends Controller
     public function store(StoreProgrammeTemplateRequest $request): ProgrammeTemplateResource
     {
         $this->authorize('create', ProgrammeTemplate::class);
+        if (! $request->user()->hasRole('admin')) {
+            abort_unless($request->integer('department_id') === $request->user()->department_id, 403);
+        }
 
         $validated = $request->validated();
         $phases = $validated['phases'] ?? null;

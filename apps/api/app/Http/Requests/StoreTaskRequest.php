@@ -10,6 +10,8 @@ use Illuminate\Validation\Validator;
 
 class StoreTaskRequest extends FormRequest
 {
+    use Concerns\ValidatesTaskAssignment;
+
     public function authorize(): bool
     {
         return true;
@@ -37,7 +39,7 @@ class StoreTaskRequest extends FormRequest
             ])],
             'start_date' => ['nullable', 'date'],
             'due_date' => ['required', 'date'],
-            'estimated_hours' => ['nullable', 'numeric'],
+            'estimated_hours' => ['nullable', 'numeric', 'min:0'],
             'bucket_id' => ['nullable', 'integer', 'exists:task_buckets,id'],
         ];
     }
@@ -46,9 +48,17 @@ class StoreTaskRequest extends FormRequest
     {
         $validator->after(function (Validator $validator): void {
             $goal = Goal::query()->with('period')->find($this->integer('goal_id'));
+            $this->validateAssignment($validator);
+            if (! $goal || $this->user()->cannot('view', $goal)) {
+                $validator->errors()->add('goal_id', 'Choose a goal you can access.');
+            }
+            if ($this->filled('start_date') && ! $validator->errors()->any()
+                && $this->date('start_date')->gt($this->date('due_date'))) {
+                $validator->errors()->add('start_date', 'Start date must be on or before the due date.');
+            }
 
-            if ($goal?->period?->isClosed()) {
-                $validator->errors()->add('goal_id', 'The goal period is closed.');
+            if (! $goal?->period || $goal->period->isClosed() || $goal->status === Goal::STATUS_ARCHIVED) {
+                $validator->errors()->add('goal_id', 'Choose an active goal in an open period.');
             }
         });
     }

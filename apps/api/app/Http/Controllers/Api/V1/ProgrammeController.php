@@ -13,6 +13,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ProgrammeController extends Controller
 {
@@ -48,8 +50,18 @@ class ProgrammeController extends Controller
     public function store(StoreProgrammeRequest $request): ProgrammeResource
     {
         $this->authorize('create', Programme::class);
+        if (! $request->user()->hasRole('admin')) {
+            abort_unless($request->integer('department_id') === $request->user()->department_id, 403);
+        }
 
-        $programme = $this->programmeService->create($request->validated());
+        $programme = DB::transaction(function () use ($request): Programme {
+            $programme = $this->programmeService->create($request->validated());
+            if ($programme->template_id && $programme->hasDateSet()) {
+                $this->programmeService->generateTasks($programme, $request->user());
+            }
+
+            return $programme;
+        });
 
         return new ProgrammeResource($programme);
     }
@@ -83,7 +95,11 @@ class ProgrammeController extends Controller
     {
         $this->authorize('update', $programme);
 
-        $created = $this->programmeService->generateTasks($programme, $request->user());
+        try {
+            $created = $this->programmeService->generateTasks($programme, $request->user());
+        } catch (\InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['programme' => $exception->getMessage()]);
+        }
 
         return response()->json(['created' => $created]);
     }

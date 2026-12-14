@@ -26,11 +26,10 @@ class KpiController extends Controller
         abort_unless($this->kpiSnapshotPolicy->viewUser($request->user(), $user), 403);
 
         $period = $this->resolvePeriod($request);
-        $snapshot = $this->kpiService->storeSnapshot(
+        $snapshot = $this->kpiService->readSnapshot(
             KpiSnapshot::ENTITY_USER,
             $user->id,
             $period,
-            $request->boolean('force'),
         );
 
         return new KpiSnapshotResource($snapshot);
@@ -41,11 +40,10 @@ class KpiController extends Controller
         abort_unless($this->kpiSnapshotPolicy->viewDepartment($request->user(), $department), 403);
 
         $period = $this->resolvePeriod($request);
-        $snapshot = $this->kpiService->storeSnapshot(
+        $snapshot = $this->kpiService->readSnapshot(
             KpiSnapshot::ENTITY_DEPARTMENT,
             $department->id,
             $period,
-            $request->boolean('force'),
         );
 
         return new KpiSnapshotResource($snapshot);
@@ -56,11 +54,10 @@ class KpiController extends Controller
         abort_unless($this->kpiSnapshotPolicy->viewOrganization($request->user()), 403);
 
         $period = $this->resolvePeriod($request);
-        $snapshot = $this->kpiService->storeSnapshot(
+        $snapshot = $this->kpiService->readSnapshot(
             KpiSnapshot::ENTITY_ORGANIZATION,
             0,
             $period,
-            $request->boolean('force'),
         );
 
         return new KpiSnapshotResource($snapshot);
@@ -69,6 +66,7 @@ class KpiController extends Controller
     public function runSnapshots(RunKpiSnapshotsRequest $request): JsonResponse
     {
         abort_unless($this->kpiSnapshotPolicy->runSnapshots($request->user()), 403);
+        abort_if($request->boolean('force') && ! $request->user()->hasRole('admin'), 403);
 
         $period = Period::query()->findOrFail($request->integer('period_id'));
         $snapshots = $this->kpiService->runPeriodSnapshots($period, $request->boolean('force'));

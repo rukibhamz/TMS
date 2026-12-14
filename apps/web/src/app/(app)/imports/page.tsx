@@ -1,10 +1,10 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { allPages, apiFetch, ensureCsrfCookie } from "@/lib/api";
 import type { Department } from "@/types/api";
 import type {
   ImportJob,
@@ -14,7 +14,6 @@ import type {
 } from "@/types/programmes";
 import { useQuery } from "@tanstack/react-query";
 
-type ListResponse<T> = { data: T[] };
 type Wrapped<T> = { data: T };
 
 const MAPPING_FIELDS: ImportMappingField[] = [
@@ -29,14 +28,17 @@ const MAPPING_FIELDS: ImportMappingField[] = [
 ];
 
 function emptyMapping(): Record<ImportMappingField, string> {
-  return Object.fromEntries(
-    MAPPING_FIELDS.map((f) => [f, f]),
-  ) as Record<ImportMappingField, string>;
+  return Object.fromEntries(MAPPING_FIELDS.map((f) => [f, f])) as Record<
+    ImportMappingField,
+    string
+  >;
 }
 
 export default function ImportsPage() {
   const { user, hasRole } = useAuth();
   const allowed = hasRole("hod", "admin");
+  const queryClient = useQueryClient();
+  const [source, setSource] = useState("workbook");
 
   const [file, setFile] = useState<File | null>(null);
   const [departmentId, setDepartmentId] = useState("");
@@ -53,13 +55,13 @@ export default function ImportsPage() {
 
   const departmentsQuery = useQuery({
     queryKey: ["departments"],
-    queryFn: () => apiFetch<ListResponse<Department>>("/api/v1/departments"),
+    queryFn: () => allPages<Department>("/api/v1/departments"),
     enabled: allowed && hasRole("admin"),
   });
 
   const programmesQuery = useQuery({
     queryKey: ["programmes"],
-    queryFn: () => apiFetch<ListResponse<Programme>>("/api/v1/programmes"),
+    queryFn: () => allPages<Programme>("/api/v1/programmes"),
     enabled: allowed,
   });
 
@@ -67,14 +69,14 @@ export default function ImportsPage() {
     mutationFn: async () => {
       if (!file || !user) throw new Error("Missing file");
       const dept =
-        departmentId ||
-        (user.department_id ? String(user.department_id) : "");
+        departmentId || (user.department_id ? String(user.department_id) : "");
       if (!dept) throw new Error("Department required");
 
       await ensureCsrfCookie();
       const body = new FormData();
       body.append("file", file);
       body.append("department_id", dept);
+      body.append("source_type", source);
 
       const res = await apiFetch<Wrapped<ImportJob> | ImportJob>(
         "/api/v1/imports",
@@ -84,11 +86,13 @@ export default function ImportsPage() {
     },
     onSuccess: (job) => {
       setImportJob(job);
+      setProgrammeId("");
+      setProgrammeName("");
       setPreview(null);
       setCommitSummary(null);
       setError(null);
     },
-    onError: () => setError("Upload failed. Use CSV (or XLSX if configured)."),
+    onError: (error) => setError(error.message),
   });
 
   const runPreview = useMutation({
@@ -137,9 +141,18 @@ export default function ImportsPage() {
     onSuccess: (data) => {
       setImportJob(data.import_job);
       setCommitSummary(data.summary);
+      for (const key of [
+        "tasks",
+        "programme-readiness",
+        "assignment-queue",
+        "programmes",
+        "schedule-items",
+      ]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       setError(null);
     },
-    onError: () => setError("Commit failed."),
+    onError: (error) => setError(error.message),
   });
 
   function buildMappingPayload(): Record<string, string | null> {
@@ -175,8 +188,8 @@ export default function ImportsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Import</h1>
         <p className="text-sm text-muted-foreground">
-          Upload a CSV workbook, map columns, preview problems, then commit
-          tasks into a programme.
+          Map a CSV or Excel file to a programme. Existing references keep their
+          status and due dates.
         </p>
       </div>
 
@@ -196,9 +209,43 @@ export default function ImportsPage() {
             type="file"
             accept=".csv,.txt,.xlsx"
             className="block w-full text-sm"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setImportJob(null);
+              setPreview(null);
+              setCommitSummary(null);
+            }}
             required
           />
+        </label>
+        <label className="text-sm">
+          Source
+          <select
+            className="field-input"
+            value={source}
+            onChange={(e) => {
+              setSource(e.target.value);
+              setMapping(
+                e.target.value === "planner"
+                  ? {
+                      ref: "Task ID",
+                      title: "Task Name",
+                      area_key: "Bucket Name",
+                      owner_role: "",
+                      due_date: "Due Date",
+                      status: "Progress",
+                      programme_name: "",
+                      offset_days: "",
+                    }
+                  : emptyMapping(),
+              );
+              setImportJob(null);
+              setPreview(null);
+            }}
+          >
+            <option value="workbook">Department workbook</option>
+            <option value="planner">Microsoft Planner</option>
+          </select>
         </label>
         {hasRole("admin") && (
           <label className="space-y-1 text-sm">
@@ -206,7 +253,12 @@ export default function ImportsPage() {
             <select
               className="block h-10 w-full rounded-md border border-border bg-background px-3"
               value={departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
+              onChange={(e) => {
+                setDepartmentId(e.target.value);
+                setImportJob(null);
+                setPreview(null);
+                setCommitSummary(null);
+              }}
             >
               <option value="">My department</option>
               {departments.map((d) => (
@@ -239,14 +291,19 @@ export default function ImportsPage() {
               <select
                 className="block h-10 w-full rounded-md border border-border bg-background px-3"
                 value={programmeId}
-                onChange={(e) => setProgrammeId(e.target.value)}
+                onChange={(e) => {
+                  setProgrammeId(e.target.value);
+                  setPreview(null);
+                }}
               >
                 <option value="">Create / use name below</option>
-                {programmes.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                {programmes
+                  .filter((p) => p.department_id === importJob.department_id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label className="space-y-1 text-sm">
@@ -256,7 +313,11 @@ export default function ImportsPage() {
               <input
                 className="block h-10 w-full rounded-md border border-border bg-background px-3"
                 value={programmeName}
-                onChange={(e) => setProgrammeName(e.target.value)}
+                onChange={(e) => {
+                  setProgrammeName(e.target.value);
+                  setPreview(null);
+                }}
+                disabled={!!programmeId}
                 placeholder="From programme_name column or type here"
               />
             </label>
@@ -278,12 +339,14 @@ export default function ImportsPage() {
                       <input
                         className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
                         value={mapping[field]}
-                        onChange={(e) =>
+                        aria-label={`Spreadsheet column for ${field}`}
+                        onChange={(e) => {
+                          setPreview(null);
                           setMapping((m) => ({
                             ...m,
                             [field]: e.target.value,
-                          }))
-                        }
+                          }));
+                        }}
                       />
                     </td>
                   </tr>
@@ -305,7 +368,8 @@ export default function ImportsPage() {
               type="button"
               disabled={
                 runCommit.isPending ||
-                !preview ||
+                runPreview.isPending ||
+                !preview?.rows.length ||
                 importJob.status !== "previewed"
               }
               onClick={() => runCommit.mutate()}
@@ -318,6 +382,36 @@ export default function ImportsPage() {
 
       {preview && (
         <section className="space-y-3">
+          <h2 className="font-semibold">
+            Preview · {preview.rows.length} rows
+          </h2>
+          <div className="surface-card max-h-80 overflow-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Row</th>
+                  <th>Reference</th>
+                  <th>Title</th>
+                  <th>Due date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map(({ row, data }) => (
+                  <tr key={row}>
+                    <td>{row}</td>
+                    <td>{data.ref || "—"}</td>
+                    <td>{data.title || "—"}</td>
+                    <td>
+                      {data.due_date ||
+                        (data.offset_days ? "Offset " + data.offset_days : "—")}
+                    </td>
+                    <td>{data.status || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
             Problems ({preview.problems.length})
           </h2>
@@ -332,7 +426,10 @@ export default function ImportsPage() {
               </thead>
               <tbody>
                 {preview.problems.map((p, idx) => (
-                  <tr key={`${p.row}-${p.code}-${idx}`} className="border-t border-border">
+                  <tr
+                    key={`${p.row}-${p.code}-${idx}`}
+                    className="border-t border-border"
+                  >
                     <td className="px-3 py-2">{p.row}</td>
                     <td className="px-3 py-2 font-mono text-xs">{p.code}</td>
                     <td className="px-3 py-2">{p.message}</td>

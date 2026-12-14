@@ -22,7 +22,7 @@ class UpdateScheduleItemRequest extends FormRequest
             'date' => ['sometimes', 'date'],
             'start_time' => ['sometimes', 'date_format:H:i'],
             'end_time' => ['sometimes', 'date_format:H:i'],
-            'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
+            'task_id' => ['nullable', 'integer', Rule::exists('tasks', 'id')->where('assignee_id', $this->route('schedule_item')->user_id)->whereNull('deleted_at')],
             'description' => ['nullable', 'string'],
             'status' => ['sometimes', 'string', Rule::in([
                 ScheduleItem::STATUS_PLANNED,

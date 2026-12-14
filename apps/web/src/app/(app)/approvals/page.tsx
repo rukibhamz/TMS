@@ -3,10 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/api";
+import { allPages, apiFetch } from "@/lib/api";
 import type { ApprovalItem } from "@/types/work";
 
-type ListResponse<T> = { data: T[] };
 
 export default function ApprovalsPage() {
   const { hasRole } = useAuth();
@@ -16,7 +15,7 @@ export default function ApprovalsPage() {
   const approvalsQuery = useQuery({
     queryKey: ["approvals"],
     enabled: allowed,
-    queryFn: () => apiFetch<ListResponse<ApprovalItem>>("/api/v1/approvals"),
+    queryFn: ({ signal }) => allPages<ApprovalItem>("/api/v1/approvals", signal),
   });
 
   const act = useMutation({
@@ -34,6 +33,8 @@ export default function ApprovalsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["approvals"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["schedule-items"] });
+      queryClient.invalidateQueries({ queryKey: ["task-events"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
@@ -60,6 +61,7 @@ export default function ApprovalsPage() {
         </p>
       </div>
 
+      {act.error && <p role="alert" className="text-sm text-destructive">{act.error.message}</p>}
       {approvalsQuery.isLoading && (
         <p className="text-sm text-muted-foreground">Loading…</p>
       )}

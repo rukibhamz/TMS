@@ -26,7 +26,9 @@ class NotificationController extends Controller
             $query->whereNull('read_at');
         }
 
-        return InAppNotificationResource::collection($query->paginate(50));
+        $unread = (clone $query)->whereNull('read_at')->count();
+
+        return InAppNotificationResource::collection($query->paginate(50))->additional(['unread_count' => $unread]);
     }
 
     public function read(Request $request, InAppNotification $notification): InAppNotificationResource

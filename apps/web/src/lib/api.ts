@@ -21,10 +21,12 @@ function readCookie(name: string): string | null {
 }
 
 export async function ensureCsrfCookie(): Promise<void> {
-  await fetch(apiUrl("/sanctum/csrf-cookie"), {
+  const response = await fetch(apiUrl("/sanctum/csrf-cookie"), {
     method: "GET",
     credentials: "include",
   });
+  if (!response.ok)
+    throw new Error("Could not start a session. Please try again.");
 }
 
 export async function apiFetch<T>(
@@ -54,7 +56,21 @@ export async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    const error = new Error(`API ${response.status}`) as Error & {
+    const details =
+      response.status === 422 ? await response.json().catch(() => null) : null;
+    const messages: Record<number, string> = {
+      401: "Sign in again to continue.",
+      403: "You don’t have permission to do this.",
+      404: "This item is no longer available.",
+      419: "Your session expired. Refresh the page and try again.",
+      422: "Check the values and try again.",
+      429: "Too many requests. Wait a moment and try again.",
+    };
+    const error = new Error(
+      details?.message ||
+        messages[response.status] ||
+        "Could not complete the request. Please try again.",
+    ) as Error & {
       status?: number;
     };
     error.status = response.status;
@@ -66,4 +82,22 @@ export async function apiFetch<T>(
   }
 
   return (await response.json()) as T;
+}
+
+/** Collect a Laravel resource collection without dropping filters on later pages. */
+export async function allPages<T>(
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ data: T[] }> {
+  type Page = { data: T[]; meta?: { last_page: number } };
+  const first = await apiFetch<Page>(path, { signal });
+  const data = [...first.data];
+  for (let page = 2; page <= (first.meta?.last_page ?? 1); page++) {
+    const next = await apiFetch<Page>(
+      `${path}${path.includes("?") ? "&" : "?"}page=${page}`,
+      { signal },
+    );
+    data.push(...next.data);
+  }
+  return { data };
 }

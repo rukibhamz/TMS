@@ -62,6 +62,11 @@ class DashboardController extends Controller
 
         $user = $request->user();
         $type = $request->string('type', Dashboard::TYPE_OPERATIONAL)->toString();
+        if (! $user->hasAnyRole(['admin', 'hr', 'executive'])) {
+            abort_if($request->filled('department_id') && $request->integer('department_id') !== $user->department_id, 403);
+            abort_if($request->filled('owner_user_id') && $request->integer('owner_user_id') !== $user->id, 403);
+            abort_if($type === Dashboard::TYPE_OPERATIONAL && (! $user->hasRole('hod') || ! $user->department_id), 403);
+        }
 
         $dashboard = Dashboard::query()->create([
             'department_id' => $request->input('department_id', $user->department_id),
@@ -89,7 +94,10 @@ class DashboardController extends Controller
     {
         $this->authorize('update', $dashboard);
 
-        $dashboard->fill($request->only(['department_id', 'name', 'layout', 'type', 'owner_user_id']));
+        $fields = $request->user()->hasAnyRole(['admin', 'hr', 'executive'])
+            ? ['department_id', 'name', 'layout', 'type', 'owner_user_id']
+            : ['name', 'layout'];
+        $dashboard->fill($request->only($fields));
         $dashboard->save();
 
         if ($request->has('widgets')) {
@@ -125,12 +133,13 @@ class DashboardController extends Controller
 
         $widgets = [];
         foreach ($dashboard->widgets as $widget) {
-            $filters = array_merge(
-                $baseFilters,
-                is_array($widget->config) ? ($widget->config['filters'] ?? []) : [],
-            );
-
-            $metric = $this->metricsService->query($widget->metric_key, $filters);
+            $custom = $widget->config['filters'] ?? [];
+            $filters = array_merge(is_array($custom) ? $custom : [], $baseFilters);
+            try {
+                $metric = $this->metricsService->queryFor($request->user(), $widget->metric_key, $filters);
+            } catch (\InvalidArgumentException $exception) {
+                abort(422, $exception->getMessage());
+            }
             $asOf = Carbon::parse($metric['as_of']);
 
             $widgets[] = [
@@ -154,10 +163,6 @@ class DashboardController extends Controller
      */
     private function syncWidgets(Dashboard $dashboard, array $widgets): void
     {
-        if ($widgets === []) {
-            return;
-        }
-
         $dashboard->widgets()->delete();
 
         foreach ($widgets as $index => $widgetData) {

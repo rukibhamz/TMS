@@ -5,8 +5,7 @@ import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
-import type { Paginated } from "@/types/api";
+import { allPages, apiFetch, ensureCsrfCookie } from "@/lib/api";
 import type { TaskBucket } from "@/types/work";
 
 export default function BucketsPage() {
@@ -26,7 +25,7 @@ export default function BucketsPage() {
         params.set("department_id", String(user.department_id));
       }
       const qs = params.toString();
-      return apiFetch<Paginated<TaskBucket>>(
+      return allPages<TaskBucket>(
         `/api/v1/task-buckets${qs ? `?${qs}` : ""}`,
       );
     },

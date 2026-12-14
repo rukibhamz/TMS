@@ -24,6 +24,7 @@ export interface DashboardWidget {
   title: string;
   metric_key: string;
   data: WidgetData;
+  metric?: WidgetData;
 }
 
 export interface DashboardDataPayload {
@@ -68,7 +69,7 @@ export interface ChartSeriesPoint {
 
 export interface ChartQueryRequest {
   metric_key: string;
-  type?: ChartVisualType;
+  chart_type?: ChartVisualType;
   filters?: ChartQueryFilters;
 }
 
@@ -89,15 +90,15 @@ export interface ChartQueryResponse {
 }
 
 export interface SavedChartDefinition {
-  metric_key: string;
-  type: ChartVisualType;
+  measure: string;
+  chart_type: ChartVisualType;
   filters?: ChartQueryFilters;
   title?: string;
 }
 
 export interface SavedChart {
   id: number;
-  name: string;
+  title: string;
   owner_id: number;
   dashboard_id: number | null;
   definition: SavedChartDefinition;

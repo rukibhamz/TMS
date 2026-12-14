@@ -1,5 +1,7 @@
 "use client";
 
+import { localDay } from "@/lib/work-dates";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,7 +13,7 @@ import type { RoutineCheck } from "@/types/routines";
 type ListResponse<T> = { data: T[] };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDay();
 }
 
 export default function RoutinesTodayPage() {
